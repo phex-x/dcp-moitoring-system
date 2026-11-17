@@ -29,6 +29,7 @@ public final class Constants {
         public static final int MAX_COLLECTOR_SAMPLES = 100;
         public static final int DEFAULT_SAMPLES_PER_SERVER = 1;
         public static final int MIN_NON_NEGATIVE_COUNT = 0;
+        public static final long ZERO_COUNT = 0L;
         public static final int SHA_256_LENGTH = 64;
         public static final String MIN_NON_NEGATIVE = "0.0";
         public static final String MAX_PERCENT = "100.0";
@@ -68,6 +69,10 @@ public final class Constants {
         public static final String SOURCES = "/api/v1/sources";
         public static final String MEASUREMENTS = "/api/v1/measurements";
         public static final String COLLECTOR_JOBS = "/api/v1/collector/jobs";
+        public static final String DASHBOARD = "/api/v1/dashboard";
+        public static final String DATA_CENTER_SUMMARY = "/data-centers/{dataCenterId}/summary";
+        public static final String DATA_CENTER_POWER_ENERGY_SERIES = "/data-centers/{dataCenterId}/power-energy-series";
+        public static final String DATA_CENTER_SERVER_STATUS = "/data-centers/{dataCenterId}/server-status";
         public static final String SERIES = "/series";
         public static final String BULK = "/bulk";
         public static final String RESOURCE_ID = "/{id}";
@@ -102,6 +107,7 @@ public final class Constants {
         public static final String INVALID_PAGE_SIZE = "Page size must be between 1 and 100";
         public static final String INVALID_TIME_RANGE = "The from timestamp must be before or equal to the to timestamp";
         public static final String INVALID_POWER_RANGE = "minPower must be less than or equal to maxPower";
+        public static final String INVALID_FACILITY_ENERGY = "Facility energy must not be negative";
         public static final String VALIDATION_FAILED = "error.validation.title";
         public static final String VALIDATION_ERROR = "VALIDATION_ERROR";
         public static final String NOT_FOUND = "NOT_FOUND";
@@ -146,6 +152,16 @@ public final class Constants {
         public static final String ID = "id";
 
         private JpaProperties() {
+        }
+    }
+
+    public static final class Dashboard {
+        public static final String HOUR_INTERVAL = "hour";
+        public static final String DAY_INTERVAL = "day";
+        public static final int PUE_SCALE = 3;
+        public static final String DEFAULT_INTERVAL = "HOUR";
+
+        private Dashboard() {
         }
     }
 
