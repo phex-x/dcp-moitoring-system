@@ -3,6 +3,26 @@ server:
 spring:
   application:
     name: api-gateway
+  cloud:
+    gateway:
+      routes:
+        - id: auth-service
+          uri: ${AUTH_SERVICE_URI:http://localhost:8081}
+          predicates:
+            - Path=/api/v1/auth/**,/api/v1/users,/api/v1/users/**,/api/v1/roles,/api/v1/audit/auth
+        - id: monitoring-service
+          uri: ${MONITORING_SERVICE_URI:http://localhost:8082}
+          predicates:
+            - Path=/api/v1/**
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowed-origins: ${FRONTEND_ORIGIN:http://localhost:5173}
+            allowed-methods: GET,POST,PUT,PATCH,DELETE,OPTIONS
+            allowed-headers: Authorization,Content-Type,X-Request-Id
+            allow-credentials: true
+      httpclient:
+        connect-timeout: ${GATEWAY_CONNECT_TIMEOUT_MS:3000}
 management:
   endpoints:
     web:
@@ -11,3 +31,8 @@ management:
   endpoint:
     health:
       show-details: never
+auth:
+  jwt:
+    public-key-location: ${AUTH_JWT_PUBLIC_KEY_FILE:file:/run/secrets/auth-jwt-public.pem}
+    issuer: ${AUTH_JWT_ISSUER:dcp-auth}
+    audience: ${AUTH_JWT_AUDIENCE:dcp-api}
