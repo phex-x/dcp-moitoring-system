@@ -166,7 +166,7 @@ Failed login should return the same 401 message regardless of unknown user, wron
 
 ## 7. Схема интеграции и конфигурация
 
-- Gateway публично маршрутизирует только `/api/v1/auth/register`, `/login`, `/refresh` и health endpoint. Остальные `/api/v1/**` требуют валидный Bearer JWT; target и порты берутся из env/config.
+- Gateway направляет `/api/v1/auth/**`, `/api/v1/users/**`, `/api/v1/roles` и `/api/v1/audit/auth` в Auth Service; только `/api/v1/auth/register`, `/login`, `/refresh` и health endpoint публичны. Остальные пути `/api/v1/**` направляются в Monitoring Service и требуют валидный Bearer JWT. Маршрут Monitoring должен быть fallback после явных Auth routes; target и порты берутся из env/config.
 - Auth Service подписывает JWT. Gateway и Monitoring Service проверяют JWT public key и валидируют issuer/audience/expiration. Оба слоя применяют ограничения по ролям. В Monitoring авторизация задаётся по HTTP method/path в SecurityFilterChain, так как текущая ветка `main` ещё не содержит контроллеры Monitoring. Прямые вызовы сервиса должны оставаться защищёнными.
 - CORS allowlist is configured from `FRONTEND_ORIGIN`; no wildcard when credentials are enabled.
 - Ограничивать login и чувствительные Auth endpoints через Redis; политика настраиваемая и ограниченная, превышение даёт 429 и `Retry-After`. При недоступном Redis эти endpoints отвечают 503 (fail closed). Не логировать bodies этих запросов.
