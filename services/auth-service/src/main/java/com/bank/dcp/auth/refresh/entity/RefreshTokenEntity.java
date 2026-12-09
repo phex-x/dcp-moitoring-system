@@ -43,6 +43,14 @@ public class RefreshTokenEntity {
     protected RefreshTokenEntity() {
     }
 
+    public static RefreshTokenEntity create(UserEntity user, String tokenHash, Instant expiresAt) {
+        RefreshTokenEntity token = new RefreshTokenEntity();
+        token.user = user;
+        token.tokenHash = tokenHash;
+        token.expiresAt = expiresAt;
+        return token;
+    }
+
     @PrePersist
     protected void onCreate() {
         if (createdAt == null) {

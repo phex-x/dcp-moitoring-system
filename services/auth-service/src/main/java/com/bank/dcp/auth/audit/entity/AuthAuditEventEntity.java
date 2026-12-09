@@ -51,6 +51,19 @@ public class AuthAuditEventEntity {
     protected AuthAuditEventEntity() {
     }
 
+    public static AuthAuditEventEntity create(UserEntity actorUser, String usernameSnapshot,
+                                               String eventType, String outcome, String ip,
+                                               Map<String, Object> details) {
+        AuthAuditEventEntity event = new AuthAuditEventEntity();
+        event.actorUser = actorUser;
+        event.usernameSnapshot = usernameSnapshot;
+        event.eventType = eventType;
+        event.outcome = outcome;
+        event.ip = ip;
+        event.details = details;
+        return event;
+    }
+
     @PrePersist
     protected void onCreate() {
         if (occurredAt == null) {

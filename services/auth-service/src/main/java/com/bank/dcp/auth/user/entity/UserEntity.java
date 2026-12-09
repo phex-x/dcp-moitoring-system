@@ -62,6 +62,18 @@ public class UserEntity {
     protected UserEntity() {
     }
 
+    public static UserEntity create(String username, String email, String passwordHash,
+                                    String firstName, String lastName, String status) {
+        UserEntity user = new UserEntity();
+        user.username = username;
+        user.email = email;
+        user.passwordHash = passwordHash;
+        user.firstName = firstName;
+        user.lastName = lastName;
+        user.status = status;
+        return user;
+    }
+
     @PrePersist
     protected void onCreate() {
         normalizeIdentityFields();
