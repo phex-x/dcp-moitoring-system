@@ -157,7 +157,7 @@ Base path: `/api/v1`. JSON camelCase. UUID — canonical string. Все response
 | 403 | `AUTHORIZATION_ERROR` | valid principal without required role; blocked account attempting login (если выбрана семантика 403; по умолчанию login даёт общий 401) |
 | 404 | `NOT_FOUND` | requested user missing; never reveal password/token state |
 | 409 | `RESOURCE_CONFLICT` | normalized username/email already exists; duplicate role code/assignment conflict |
-| 422 | `BUSINESS_RULE_VIOLATION` | invalid state transition or attempt to remove last effective ADMIN (if enabled) |
+| 422 | `BUSINESS_RULE_VIOLATION` | invalid state transition or attempt to block/remove the role from the last active ADMIN |
 | 429 | `RATE_LIMIT_EXCEEDED` | rate limiter rejects login/sensitive operation; include `Retry-After` |
 | 500 | `INTERNAL_ERROR` | unexpected error, generic body only |
 | 503 | `DEPENDENCY_UNAVAILABLE` | database/JWT key configuration unavailable or required Redis rate limiter unavailable, according to chosen fail behavior |
@@ -182,7 +182,7 @@ Failed login should return the same 401 message regardless of unknown user, wron
 5. Admin user/role endpoints require `ADMIN`; Auth audit requires `AUDITOR` or `ADMIN`; anonymous receives 401 and authenticated insufficient role receives 403.
 6. Monitoring API matches RBAC matrix: permitted role succeeds; missing JWT returns 401; wrong role returns 403; direct service calls also enforce authorization.
 7. Self-register cannot set roles/status; unique username/email conflicts return 409; DTOs never serialize password/token hashes.
-8. Blocking revokes refresh sessions; role replacement is transactional and cannot leave user with unintended roles; removing/suspending the last ADMIN is handled per approved rule.
+8. Blocking revokes refresh sessions; role replacement is transactional and cannot leave user with unintended roles. Blocking the last active ADMIN or removing their ADMIN role is rejected with 422 if the operation would leave zero active ADMIN users.
 9. Rate limit produces 429 with `Retry-After`; failed-login responses do not disclose whether an account exists; audit captures appropriate outcome without secrets.
 10. Tests: unit tests for hashing/token rotation/role mapping; repository + Liquibase test against PostgreSQL Testcontainers; MockMvc/HTTP tests for every Auth endpoint's request/status; Gateway + Monitoring security tests for positive and negative role cases. The later QA reviewer owns independent review/test additions and execution.
 
@@ -239,4 +239,8 @@ Failed login should return the same 401 message regardless of unknown user, wron
 ### 11.6 Каталог Ecology (отдельно, не блокирует Auth API)
 
 **Отложено пользователем.** Типы источников и статусы объектов из §10 согласуются отдельно перед реализацией Ecology catalog. Это решение не блокирует Auth API и не входит в текущую фичу.
+
+### 11.7 Сохранение последнего активного ADMIN
+
+**Согласовано:** запрещать блокировку последнего активного пользователя с ролью `ADMIN` и запрещать замену его ролей, если после операции не останется ни одного активного `ADMIN`. Возвращать `422 BUSINESS_RULE_VIOLATION`; проверку и изменение ролей выполнять транзакционно.
 
