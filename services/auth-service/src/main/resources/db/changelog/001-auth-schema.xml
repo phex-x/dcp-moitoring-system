@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd">
+
+    <changeSet id="001-auth-users" author="dcp">
+        <createTable tableName="users">
+            <column name="id" type="uuid"><constraints primaryKey="true" nullable="false" primaryKeyName="pk_users"/></column>
+            <column name="username" type="varchar(64)"><constraints nullable="false" unique="true" uniqueConstraintName="uq_users_username"/></column>
+            <column name="email" type="varchar(254)"><constraints nullable="false" unique="true" uniqueConstraintName="uq_users_email"/></column>
+            <column name="password_hash" type="varchar(255)"><constraints nullable="false"/></column>
+            <column name="first_name" type="varchar(100)"><constraints nullable="false"/></column>
+            <column name="last_name" type="varchar(100)"><constraints nullable="false"/></column>
+            <column name="status" type="varchar(20)" defaultValue="ACTIVE"><constraints nullable="false"/></column>
+            <column name="created_at" type="timestamp with time zone" defaultValueComputed="CURRENT_TIMESTAMP"><constraints nullable="false"/></column>
+            <column name="updated_at" type="timestamp with time zone" defaultValueComputed="CURRENT_TIMESTAMP"><constraints nullable="false"/></column>
+            <column name="last_login_at" type="timestamp with time zone"/>
+        </createTable>
+        <sql>ALTER TABLE users ADD CONSTRAINT ck_users_username_normalized CHECK (username = lower(btrim(username)) AND length(username) &gt; 0)</sql>
+        <sql>ALTER TABLE users ADD CONSTRAINT ck_users_email_normalized CHECK (email = lower(btrim(email)) AND length(email) &gt; 0)</sql>
+        <sql>ALTER TABLE users ADD CONSTRAINT ck_users_status CHECK (status IN ('ACTIVE', 'BLOCKED'))</sql>
+        <rollback>
+            <dropTable tableName="users" cascadeConstraints="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="002-auth-roles" author="dcp">
+        <createTable tableName="roles">
+            <column name="id" type="uuid"><constraints primaryKey="true" nullable="false" primaryKeyName="pk_roles"/></column>
+            <column name="code" type="varchar(32)"><constraints nullable="false" unique="true" uniqueConstraintName="uq_roles_code"/></column>
+            <column name="name" type="varchar(100)"><constraints nullable="false"/></column>
+            <column name="description" type="text"/>
+        </createTable>
+        <insert tableName="roles">
+            <column name="id" value="00000000-0000-0000-0000-000000000001"/>
+            <column name="code" value="ADMIN"/>
+            <column name="name" value="Administrator"/>
+            <column name="description" value="Full system access"/>
+        </insert>
+        <insert tableName="roles">
+            <column name="id" value="00000000-0000-0000-0000-000000000002"/>
+            <column name="code" value="DATA_STEWARD"/>
+            <column name="name" value="Data steward"/>
+            <column name="description" value="Access to data quality and stewardship operations"/>
+        </insert>
+        <insert tableName="roles">
+            <column name="id" value="00000000-0000-0000-0000-000000000003"/>
+            <column name="code" value="STORAGE_ADMIN"/>
+            <column name="name" value="Storage administrator"/>
+            <column name="description" value="Access to infrastructure and storage operations"/>
+        </insert>
+        <insert tableName="roles">
+            <column name="id" value="00000000-0000-0000-0000-000000000004"/>
+            <column name="code" value="AUDITOR"/>
+            <column name="name" value="Auditor"/>
+            <column name="description" value="Read-only access to audit and monitoring data"/>
+        </insert>
+        <insert tableName="roles">
+            <column name="id" value="00000000-0000-0000-0000-000000000005"/>
+            <column name="code" value="USER"/>
+            <column name="name" value="User"/>
+            <column name="description" value="Basic authenticated identity"/>
+        </insert>
+        <rollback>
+            <delete tableName="roles"><where>code IN ('ADMIN', 'DATA_STEWARD', 'STORAGE_ADMIN', 'AUDITOR', 'USER')</where></delete>
+            <dropTable tableName="roles" cascadeConstraints="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="003-auth-user-roles" author="dcp">
+        <createTable tableName="user_roles">
+            <column name="user_id" type="uuid"><constraints nullable="false" foreignKeyName="fk_user_roles_user" references="users(id)"/></column>
+            <column name="role_id" type="uuid"><constraints nullable="false" foreignKeyName="fk_user_roles_role" references="roles(id)"/></column>
+        </createTable>
+        <addPrimaryKey tableName="user_roles" columnNames="user_id, role_id" constraintName="pk_user_roles"/>
+        <createIndex tableName="user_roles" indexName="ix_user_roles_role_id">
+            <column name="role_id"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="user_roles" cascadeConstraints="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="004-auth-refresh-tokens" author="dcp">
+        <createTable tableName="refresh_tokens">
+            <column name="id" type="uuid"><constraints primaryKey="true" nullable="false" primaryKeyName="pk_refresh_tokens"/></column>
+            <column name="user_id" type="uuid"><constraints nullable="false" foreignKeyName="fk_refresh_tokens_user" references="users(id)"/></column>
+            <column name="token_hash" type="varchar(64)"><constraints nullable="false" unique="true" uniqueConstraintName="uq_refresh_tokens_hash"/></column>
+            <column name="expires_at" type="timestamp with time zone"><constraints nullable="false"/></column>
+            <column name="revoked_at" type="timestamp with time zone"/>
+            <column name="created_at" type="timestamp with time zone" defaultValueComputed="CURRENT_TIMESTAMP"><constraints nullable="false"/></column>
+        </createTable>
+        <sql>ALTER TABLE refresh_tokens ADD CONSTRAINT ck_refresh_tokens_hash CHECK (token_hash ~ '^[0-9a-f]{64}$')</sql>
+        <createIndex tableName="refresh_tokens" indexName="ix_refresh_tokens_user_revoked">
+            <column name="user_id"/>
+            <column name="revoked_at"/>
+        </createIndex>
+        <createIndex tableName="refresh_tokens" indexName="ix_refresh_tokens_expires_at">
+            <column name="expires_at"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="refresh_tokens" cascadeConstraints="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="005-auth-audit-events" author="dcp">
+        <createTable tableName="auth_audit_events">
+            <column name="id" type="uuid"><constraints primaryKey="true" nullable="false" primaryKeyName="pk_auth_audit_events"/></column>
+            <column name="actor_user_id" type="uuid"><constraints nullable="true" foreignKeyName="fk_auth_audit_actor" references="users(id)"/></column>
+            <column name="username_snapshot" type="varchar(64)"/>
+            <column name="event_type" type="varchar(40)"><constraints nullable="false"/></column>
+            <column name="outcome" type="varchar(16)"><constraints nullable="false"/></column>
+            <column name="ip" type="inet"/>
+            <column name="occurred_at" type="timestamp with time zone" defaultValueComputed="CURRENT_TIMESTAMP"><constraints nullable="false"/></column>
+            <column name="details" type="jsonb"/>
+        </createTable>
+        <sql>ALTER TABLE auth_audit_events ADD CONSTRAINT ck_auth_audit_outcome CHECK (outcome IN ('SUCCESS', 'FAILURE'))</sql>
+        <createIndex tableName="auth_audit_events" indexName="ix_auth_audit_occurred_at">
+            <column name="occurred_at" descending="true"/>
+        </createIndex>
+        <createIndex tableName="auth_audit_events" indexName="ix_auth_audit_actor_user_id">
+            <column name="actor_user_id"/>
+        </createIndex>
+        <createIndex tableName="auth_audit_events" indexName="ix_auth_audit_event_type">
+            <column name="event_type"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="auth_audit_events" cascadeConstraints="true"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
