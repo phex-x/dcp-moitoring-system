@@ -171,6 +171,7 @@ Failed login should return the same 401 message regardless of unknown user, wron
 - CORS allowlist is configured from `FRONTEND_ORIGIN`; no wildcard when credentials are enabled.
 - Ограничивать login и чувствительные Auth endpoints через Redis; политика настраиваемая и ограниченная, превышение даёт 429 и `Retry-After`. При недоступном Redis эти endpoints отвечают 503 (fail closed). Не логировать bodies этих запросов.
 - `traceId` must be stable from Gateway through service if present; never treat arbitrary incoming identity headers as authenticated identity.
+- Gateway removes caller-supplied `X-Forwarded-For` and `X-Auth-Client-IP`, then sets `X-Auth-Client-IP` from the TCP peer address. Auth rate limiting uses only this gateway-generated header (and falls back to the direct peer address for internal calls); Auth must not trust raw caller-supplied forwarding headers. Auth Service is not exposed publicly outside Gateway.
 - Secrets are externalized (`AUTH_JWT_PRIVATE_KEY`, public key / JWK path, bootstrap password, DB credentials). Add config validation so service fails fast on missing production key material, while health checks do not expose secrets.
 
 ## 8. Критерии приёмки и тестирования
