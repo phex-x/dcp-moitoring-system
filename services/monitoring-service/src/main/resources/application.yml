@@ -3,6 +3,11 @@ server:
 spring:
   application:
     name: monitoring-service
+auth:
+  jwt:
+    public-key-location: ${AUTH_JWT_PUBLIC_KEY_FILE:file:/run/secrets/auth-jwt-public.pem}
+    issuer: ${AUTH_JWT_ISSUER:dcp-auth}
+    audience: ${AUTH_JWT_AUDIENCE:dcp-api}
 management:
   endpoints:
     web:
