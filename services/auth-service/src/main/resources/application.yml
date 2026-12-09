@@ -1,8 +1,51 @@
 server:
   port: ${SERVER_PORT:8080}
+
 spring:
   application:
     name: auth-service
+  datasource:
+    url: ${AUTH_DB_URL:jdbc:postgresql://localhost:5432/auth_db}
+    username: ${AUTH_DB_USERNAME:${POSTGRES_USER:dcp}}
+    password: ${AUTH_DB_PASSWORD:${POSTGRES_PASSWORD:dcp_local}}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 2s
+
+auth:
+  jwt:
+    issuer: ${AUTH_JWT_ISSUER:dcp-auth}
+    audience: ${AUTH_JWT_AUDIENCE:dcp-api}
+    access-ttl: ${AUTH_ACCESS_TTL:PT15M}
+    refresh-ttl: ${AUTH_REFRESH_TTL:P7D}
+    private-key: ${AUTH_JWT_PRIVATE_KEY_FILE:/run/secrets/auth-jwt-private.pem}
+    public-key: ${AUTH_JWT_PUBLIC_KEY_FILE:/run/secrets/auth-jwt-public.pem}
+  rate-limit:
+    window: ${AUTH_RATE_LIMIT_WINDOW:PT1M}
+    login-limit: ${AUTH_RATE_LIMIT_LOGIN:5}
+    register-limit: ${AUTH_RATE_LIMIT_REGISTER:20}
+    refresh-limit: ${AUTH_RATE_LIMIT_REFRESH:10}
+    sensitive-limit: ${AUTH_RATE_LIMIT_SENSITIVE:60}
+  bootstrap-admin:
+    username: ${AUTH_BOOTSTRAP_ADMIN_USERNAME:}
+    email: ${AUTH_BOOTSTRAP_ADMIN_EMAIL:}
+    password: ${AUTH_BOOTSTRAP_ADMIN_PASSWORD:}
+    first-name: ${AUTH_BOOTSTRAP_ADMIN_FIRST_NAME:Administrator}
+    last-name: ${AUTH_BOOTSTRAP_ADMIN_LAST_NAME:}
+
 management:
   endpoints:
     web:
