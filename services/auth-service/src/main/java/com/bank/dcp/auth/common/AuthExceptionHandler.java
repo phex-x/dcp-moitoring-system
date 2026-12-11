@@ -53,6 +53,13 @@ public class AuthExceptionHandler {
                 "RESOURCE_CONFLICT", "Resource conflict", "A resource with the same unique value already exists");
     }
 
+    @ExceptionHandler({org.springframework.dao.DataAccessResourceFailureException.class,
+            org.springframework.transaction.CannotCreateTransactionException.class})
+    public ProblemDetail dependencyUnavailable(Exception exception, HttpServletRequest request) {
+        return problemDetailWriter.create(request, HttpStatus.SERVICE_UNAVAILABLE,
+                "DEPENDENCY_UNAVAILABLE", "Service unavailable", "An authentication dependency is unavailable");
+    }
+
     @ExceptionHandler(Exception.class)
     public ProblemDetail unexpected(Exception exception, HttpServletRequest request) {
         return problemDetailWriter.create(request, HttpStatus.INTERNAL_SERVER_ERROR,

@@ -37,6 +37,7 @@ public class BootstrapAdminRunner implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
+        roleRepository.lockAdministratorRole().orElseThrow(() -> new IllegalStateException("ADMIN role is missing"));
         boolean adminExists = userRepository.count((root, query, cb) ->
                 cb.and(cb.equal(root.get("status"), "ACTIVE"),
                         cb.equal(root.join("userRoles").join("role").get("code"), "ADMIN"))) > 0;

@@ -28,9 +28,20 @@ public class AuthAuditService {
         this.userRepository = userRepository;
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional
     public void record(String eventType, String outcome, UUID actorUserId, String username,
                        String ip, Map<String, Object> details) {
+        persist(eventType, outcome, actorUserId, username, ip, details);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void recordFailure(String eventType, UUID actorUserId, String username,
+                              String ip, Map<String, Object> details) {
+        persist(eventType, "FAILURE", actorUserId, username, ip, details);
+    }
+
+    private void persist(String eventType, String outcome, UUID actorUserId, String username,
+                         String ip, Map<String, Object> details) {
         UserEntity actor = null;
         if (actorUserId != null) {
             actor = userRepository.findById(actorUserId).orElse(null);

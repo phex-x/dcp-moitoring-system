@@ -56,7 +56,8 @@ public class UserEntity {
     @Column(name = "last_login_at")
     private Instant lastLoginAt;
 
-    @OneToMany(mappedBy = "user", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
+    // Refresh the collection from the database, without refreshing assignments that another transaction deleted.
+    @OneToMany(mappedBy = "user", fetch = FetchType.LAZY, cascade = {CascadeType.PERSIST, CascadeType.MERGE, CascadeType.REMOVE, CascadeType.DETACH}, orphanRemoval = true)
     private Set<UserRoleEntity> userRoles = new LinkedHashSet<>();
 
     protected UserEntity() {

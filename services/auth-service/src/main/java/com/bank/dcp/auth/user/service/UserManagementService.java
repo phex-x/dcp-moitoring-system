@@ -46,6 +46,9 @@ public class UserManagementService {
     private final AuthUserMapper mapper;
     private final AuthAuditService auditService;
 
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
+
     public UserManagementService(UserRepository userRepository, RoleRepository roleRepository,
                                  RefreshTokenRepository refreshTokenRepository,
                                  PasswordEncoder passwordEncoder, AuthUserMapper mapper,
@@ -107,7 +110,7 @@ public class UserManagementService {
 
     @Transactional
     public UserResponse update(UUID id, UpdateUserRequest request, UUID actorId, String ip) {
-        UserEntity user = requireUser(id);
+        UserEntity user = requireLockedUser(id);
         if (request.getEmail() != null) {
             String email = normalize(request.getEmail());
             ensureIdentityAvailable(user.getUsername(), email, id);
@@ -122,7 +125,8 @@ public class UserManagementService {
 
     @Transactional
     public UserResponse block(UUID id, BlockUserRequest request, UUID actorId, String ip) {
-        UserEntity user = requireUser(id);
+        lockAdministrators();
+        UserEntity user = requireLockedUser(id);
         if (BLOCKED.equals(user.getStatus())) return mapper.toResponse(user);
         if (ACTIVE.equals(user.getStatus()) && hasRole(user, ADMIN) && !hasOtherActiveAdmin(id)) {
             throw AuthException.businessRule("The last active ADMIN cannot be blocked");
@@ -139,7 +143,7 @@ public class UserManagementService {
 
     @Transactional
     public UserResponse unblock(UUID id, UUID actorId, String ip) {
-        UserEntity user = requireUser(id);
+        UserEntity user = requireLockedUser(id);
         user.setStatus(ACTIVE);
         userRepository.save(user);
         auditService.record("USER_UNBLOCK", "SUCCESS", actorId, null, ip, Map.of("targetUserId", id.toString()));
@@ -148,7 +152,8 @@ public class UserManagementService {
 
     @Transactional
     public UserResponse replaceRoles(UUID id, Collection<String> requestedRoles, UUID actorId, String ip) {
-        UserEntity user = requireUser(id);
+        lockAdministrators();
+        UserEntity user = requireLockedUser(id);
         Set<String> roleCodes = normalizeRoleCodes(requestedRoles);
         List<RoleEntity> roles = requireRoles(roleCodes);
         if (ACTIVE.equals(user.getStatus()) && hasRole(user, ADMIN)
@@ -193,8 +198,16 @@ public class UserManagementService {
         return userRepository.count(specification) > 0;
     }
 
-    private UserEntity requireUser(UUID id) {
-        return userRepository.findById(id).orElseThrow(AuthException::notFound);
+    private void lockAdministrators() {
+        roleRepository.lockAdministratorRole().orElseThrow(() -> new IllegalStateException("ADMIN role is missing"));
+        userRepository.lockActiveAdmins();
+    }
+
+    private UserEntity requireLockedUser(UUID id) {
+        UserEntity user = userRepository.findByIdForUpdate(id).orElseThrow(AuthException::notFound);
+        // Lock queries can return a previously managed instance after waiting for another transaction.
+        entityManager.refresh(user, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        return user;
     }
 
     private List<RoleEntity> requireRoles(Set<String> codes) {

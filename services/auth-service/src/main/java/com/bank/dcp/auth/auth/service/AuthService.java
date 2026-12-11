@@ -41,6 +41,9 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final String dummyPasswordHash;
 
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
+
     public AuthService(UserRepository userRepository, RoleRepository roleRepository,
                        RefreshTokenRepository refreshTokenRepository,
                        RefreshTokenService refreshTokenService, AuthTokenService authTokenService,
@@ -62,7 +65,7 @@ public class AuthService {
         String username = normalize(request.username());
         String email = normalize(request.email());
         if (userRepository.existsByUsernameIgnoreCase(username) || userRepository.existsByEmailIgnoreCase(email)) {
-            auditService.record("REGISTER", "FAILURE", null, username, ip, Map.of("reason", "duplicate_identity"));
+            auditService.recordFailure("REGISTER", null, username, ip, Map.of("reason", "duplicate_identity"));
             throw AuthException.conflict("Username or email is already registered");
         }
         RoleEntity userRole = roleRepository.findByCode(USER_ROLE).orElseThrow(() ->
@@ -79,14 +82,15 @@ public class AuthService {
     @Transactional
     public TokenResponse login(LoginRequest request, String ip) {
         String username = normalize(request.username());
-        UserEntity user = userRepository.findByUsernameIgnoreCase(username).orElse(null);
+        UserEntity user = userRepository.findByUsernameForUpdate(username).orElse(null);
         if (user == null) {
             passwordEncoder.matches(request.password(), dummyPasswordHash);
-            auditService.record("LOGIN", "FAILURE", null, username, ip, Map.of("reason", "invalid_credentials"));
+            auditService.recordFailure("LOGIN", null, username, ip, Map.of("reason", "invalid_credentials"));
             throw AuthException.unauthorized();
         }
+        entityManager.refresh(user, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         if (!passwordEncoder.matches(request.password(), user.getPasswordHash()) || BLOCKED.equals(user.getStatus())) {
-            auditService.record("LOGIN", "FAILURE", null, username, ip, Map.of("reason", "invalid_credentials"));
+            auditService.recordFailure("LOGIN", null, username, ip, Map.of("reason", "invalid_credentials"));
             throw AuthException.unauthorized();
         }
         user.setLastLoginAt(Instant.now());
@@ -98,16 +102,21 @@ public class AuthService {
 
     @Transactional
     public TokenResponse refresh(String rawToken, String ip) {
-        RefreshTokenEntity stored = refreshTokenRepository.findByTokenHashForUpdate(refreshTokenService.hash(rawToken))
+        String tokenHash = refreshTokenService.hash(rawToken);
+        UUID ownerId = refreshTokenRepository.findUserIdByTokenHash(tokenHash).orElse(null);
+        // Every session mutation locks its user before a refresh row, matching block/role changes.
+        UserEntity user = ownerId == null ? null : userRepository.findByIdForUpdate(ownerId).orElse(null);
+        if (user != null) entityManager.refresh(user, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        RefreshTokenEntity stored = user == null ? null : refreshTokenRepository.findByTokenHashForUpdate(tokenHash)
                 .orElse(null);
+        if (stored != null) entityManager.refresh(stored, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         if (stored == null) {
-            auditService.record("REFRESH", "FAILURE", null, null, ip, Map.of("reason", "invalid_refresh_token"));
+            auditService.recordFailure("REFRESH", null, null, ip, Map.of("reason", "invalid_refresh_token"));
             throw AuthException.unauthorized();
         }
         Instant now = Instant.now();
-        UserEntity user = stored.getUser();
         if (stored.getRevokedAt() != null || !stored.getExpiresAt().isAfter(now) || BLOCKED.equals(user.getStatus())) {
-            auditService.record("REFRESH", "FAILURE", null, user.getUsername(), ip,
+            auditService.recordFailure("REFRESH", null, user.getUsername(), ip,
                     Map.of("reason", "invalid_refresh_token"));
             throw AuthException.unauthorized();
         }
@@ -120,13 +129,17 @@ public class AuthService {
 
     @Transactional
     public void logout(UUID userId, String rawToken, String ip) {
-        String username = userRepository.findById(userId).map(UserEntity::getUsername).orElse(null);
-        RefreshTokenEntity stored = refreshTokenRepository.findByTokenHash(refreshTokenService.hash(rawToken))
-                .orElseThrow(AuthException::unauthorized);
-        if (!stored.getUser().getId().equals(userId)) {
-            auditService.record("LOGOUT", "FAILURE", userId, username, ip, Map.of("reason", "token_owner_mismatch"));
+        String tokenHash = refreshTokenService.hash(rawToken);
+        UUID ownerId = refreshTokenRepository.findUserIdByTokenHash(tokenHash).orElse(null);
+        if (!userId.equals(ownerId)) {
+            // Persist failures before taking a user lock: the audit FK must not wait on our suspended transaction.
+            auditService.recordFailure("LOGOUT", userId, null, ip, Map.of("reason", "invalid_refresh_token"));
             throw AuthException.unauthorized();
         }
+        String username = userRepository.findByIdForUpdate(userId).map(UserEntity::getUsername).orElse(null);
+        RefreshTokenEntity stored = refreshTokenRepository.findByTokenHashForUpdate(tokenHash)
+                .orElseThrow(AuthException::unauthorized);
+        entityManager.refresh(stored, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         if (stored.getRevokedAt() == null) {
             stored.setRevokedAt(Instant.now());
             refreshTokenRepository.save(stored);
