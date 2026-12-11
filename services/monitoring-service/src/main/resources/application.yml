@@ -1,5 +1,5 @@
 server:
-  port: ${SERVER_PORT:8080}
+  port: ${SERVER_PORT:8082}
 spring:
   application:
     name: monitoring-service
@@ -7,8 +7,8 @@ spring:
     basename: messages
   datasource:
     url: ${MONITORING_DB_URL:jdbc:postgresql://localhost:5432/monitoring_db}
-    username: ${MONITORING_DB_USERNAME:dcp}
-    password: ${MONITORING_DB_PASSWORD:dcp_local}
+    username: ${MONITORING_DB_USERNAME:${POSTGRES_USER:dcp}}
+    password: ${MONITORING_DB_PASSWORD:${POSTGRES_PASSWORD:dcp_local}}
   jpa:
     open-in-view: false
     hibernate:
