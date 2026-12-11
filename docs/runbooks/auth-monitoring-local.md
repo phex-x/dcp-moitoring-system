@@ -101,4 +101,4 @@ java -version  # Java 21
 mvn -B -ntp clean verify
 ```
 
-Testcontainers поднимает изолированную PostgreSQL, запускает Liquibase и проверяет Auth на реальной БД. Нужен доступ к Docker daemon и загрузке контейнерных образов. HTTP-тесты Gateway/Monitoring проверяют фильтры и реальные контроллеры с подменёнными бизнес-сервисами; они не заменяют полный сквозной запуск. Подробные результаты находятся в `target/surefire-reports` каждого модуля.
+Testcontainers поднимает изолированные PostgreSQL и Redis для Auth, отдельную PostgreSQL для Monitoring. Тесты проверяют Liquibase, Hibernate validation, реальные API Auth, конкурентные операции и полный запуск Monitoring. Дополнительные HTTP-тесты проверяют матрицу ролей на реальных контроллерах с подменёнными бизнес-сервисами. Полный Gateway запускается с HTTP-заглушкой downstream для проверки маршрутизации, CORS и заголовков. Это не заменяет демонстрацию всей системы с Ecology и React. Нужен доступ к Docker daemon и загрузке контейнерных образов; результаты находятся в `target/surefire-reports` каждого модуля.

@@ -19,6 +19,6 @@ React-клиент ещё не создан. Kafka доступна в Compose; 
 
 Перед запуском Auth создайте пару RSA-ключей и задайте bootstrap ADMIN. [Пошаговый запуск и проверка API](docs/runbooks/auth-monitoring-local.md) описывают команды, переменные и выдачу ролей. Auth, Gateway и Monitoring требуют согласованный публичный ключ. Ecology пока не входит в рабочий сценарий.
 
-На Java 21 запустите проверки командой `mvn -B -ntp clean verify`. Для интеграционных тестов Auth нужен работающий Docker с доступом к PostgreSQL-образу; реальные БД разработки не используются. Результаты и пропуски тестов доступны в `*/target/surefire-reports/`.
+На Java 21 запустите проверки командой `mvn -B -ntp clean verify`. Для интеграционных тестов Auth и Monitoring нужен работающий Docker с доступом к PostgreSQL- и Redis-образам; реальные БД разработки не используются. Результаты и пропуски тестов доступны в `*/target/surefire-reports/`.
 
 Health: `/actuator/health`. Контракты: [Auth/RBAC](docs/specs/auth-rbac.md), [завершение и интеграция](docs/specs/auth-rbac-completion.md), [Monitoring](services/monitoring-service/README.md), [dashboard API](docs/api/monitoring-dashboard.md).

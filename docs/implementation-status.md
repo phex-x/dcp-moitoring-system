@@ -13,7 +13,7 @@
 | Сбор | Simulator, ручные test/sync, журнал collector jobs |
 | Dashboard | Сводка ЦОД, power/energy series, server-status; PUE при явно переданной facility energy |
 
-Текущий этап завершает Auth: защита конкурентных изменений ADMIN и refresh, транзакции аудита, регрессионные HTTP/JWT и PostgreSQL-тесты. Контракт — [auth-rbac-completion.md](specs/auth-rbac-completion.md). Запуск — [инструкция](runbooks/auth-monitoring-local.md).
+Этап завершения Auth проверен независимым ревью: исправлены конкурентные изменения ADMIN и refresh, транзакции аудита, JWT, запуск Monitoring и CORS Gateway. Полный `clean verify`: 174 теста, 0 failures/errors/skipped. Подробности и границы проверки — [отчёт ревью](reviews/auth-rbac-completion.md). Контракт — [auth-rbac-completion.md](specs/auth-rbac-completion.md), запуск — [инструкция](runbooks/auth-monitoring-local.md).
 
 ## Оставшаяся работа
 
