@@ -1,6 +1,8 @@
 package com.bank.dcp.monitoring.measurement.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import com.bank.dcp.monitoring.common.enums.MeasurementQualityStatus;
 import java.time.Instant;
 import java.math.BigDecimal;
@@ -47,6 +49,7 @@ public class EnergyMeasurement {
     @Enumerated(EnumType.STRING)
     @Column(name = "quality_status", length = 20, nullable = false)
     private MeasurementQualityStatus qualityStatus;
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name="checksum", length = 64)
     private String checksum;
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
