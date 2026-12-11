@@ -60,3 +60,7 @@
 ## 6. Критерии готовности
 
 Обязательны реальный запуск Maven-тестов (не только compile/package с skipTests), проверка токенов/авторизации/ошибок и тест транзакционной защиты последнего ADMIN. PostgreSQL integration tests запускаются при доступном Docker; недоступность инфраструктуры фиксируется явно и не выдаётся за успешный прогон. Все выявленные блокирующие ошибки устранены и проверены. Изменения сохранены в общей feature-ветке и представлены PR в main без слияния в main. Пользовательские незакоммиченные файлы не включены в коммиты.
+
+## 7. Уточнение после полного запуска Monitoring
+
+Интеграционный тест выявил несоответствие `energy_measurements.checksum`: существующая SQL-миграция создаёт `CHAR(64)`, а JPA ожидает `VARCHAR(64)`, из-за чего `ddl-auto: validate` останавливает запуск. Схема и API сохраняются. Дополнительный `owned_path` dev-edge — `services/monitoring-service/src/main/java/com/bank/dcp/monitoring/measurement/entity/EnergyMeasurement.java`: привести JDBC/column mapping checksum к существующему `CHAR(64)`. Если фактический файл называется иначе, разрешён ровно класс entity таблицы `energy_measurements` в том же пакете; остальные файлы measurement не входят в задачу.
