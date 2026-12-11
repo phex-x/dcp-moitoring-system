@@ -67,4 +67,10 @@ class MonitoringJwtVerificationTest {
         jwt.sign(new RSASSASigner((RSAPrivateKey) pair.getPrivate()));
         return jwt.serialize();
     }
+
+    @Test
+    void rejectsSignedTokenWithoutAudienceAsInvalidJwt() throws Exception {
+        String raw = token(trusted, "dcp-auth", null, Instant.now().plusSeconds(900));
+        assertThatThrownBy(() -> decoder.decode(raw)).isInstanceOf(JwtException.class);
+    }
 }

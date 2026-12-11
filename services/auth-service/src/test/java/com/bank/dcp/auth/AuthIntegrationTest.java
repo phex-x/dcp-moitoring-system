@@ -390,6 +390,35 @@ class AuthIntegrationTest {
         return auth.register(new RegisterRequest(username, username.toUpperCase() + "@EXAMPLE.TEST", PASSWORD, "First", "Last"), "127.0.0.1");
     }
 
+    @Test
+    void concurrentAdministratorsCanUpdateEachOtherWithoutAuditDeadlock() throws Exception {
+        UUID second = createSecondAdmin();
+        CyclicBarrier targetsLocked = new CyclicBarrier(2);
+        var firstPatch = new com.bank.dcp.auth.user.dto.UpdateUserRequest();
+        firstPatch.setFirstName("First updated");
+        var secondPatch = new com.bank.dcp.auth.user.dto.UpdateUserRequest();
+        secondPatch.setFirstName("Second updated");
+        List<Object> results = concurrently(
+                () -> transaction.execute(status -> {
+                    userRepository.findByIdForUpdate(adminId).orElseThrow();
+                    awaitBarrier(targetsLocked);
+                    return users.update(adminId, firstPatch, second, "127.0.0.1");
+                }),
+                () -> transaction.execute(status -> {
+                    userRepository.findByIdForUpdate(second).orElseThrow();
+                    awaitBarrier(targetsLocked);
+                    return users.update(second, secondPatch, adminId, "127.0.0.1");
+                }));
+        assertThat(results).allMatch(UserResponse.class::isInstance);
+        assertThat(users.get(adminId).firstName()).isEqualTo("First updated");
+        assertThat(users.get(second).firstName()).isEqualTo("Second updated");
+    }
+
+    private static void awaitBarrier(CyclicBarrier barrier) {
+        try { barrier.await(10, TimeUnit.SECONDS); }
+        catch (Exception exception) { throw new RuntimeException(exception); }
+    }
+
     private TokenResponse login(String username) { return auth.login(new LoginRequest(username, PASSWORD), "127.0.0.1"); }
 
     private UUID createSecondAdmin() {

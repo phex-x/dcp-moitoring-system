@@ -50,6 +50,11 @@ class GatewayApplicationIntegrationTest {
             DOWNSTREAM.createContext("/", exchange -> {
                 byte[] body = JSON.writeValueAsBytes(exchange.getRequestHeaders());
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
+                // Auth's CorsFilter adds this header to actual requests from the allowed frontend.
+                if (exchange.getRequestURI().getPath().equals("/api/v1/auth/login")
+                        && "http://localhost:5173".equals(exchange.getRequestHeaders().getFirst("Origin"))) {
+                    exchange.getResponseHeaders().set("Access-Control-Allow-Origin", "http://localhost:5173");
+                }
                 exchange.sendResponseHeaders(200, body.length);
                 try (var output = exchange.getResponseBody()) { output.write(body); }
             });
@@ -118,6 +123,17 @@ class GatewayApplicationIntegrationTest {
     }
 
     private URI uri(String path) { return URI.create("http://127.0.0.1:" + port + path); }
+
+    @Test
+    void actualAuthCorsResponseContainsOneAllowedOrigin() throws Exception {
+        var response = send(HttpRequest.newBuilder(uri("/api/v1/auth/login"))
+                .header("Origin", "http://localhost:5173")
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{}")));
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().allValues("Access-Control-Allow-Origin"))
+                .containsExactly("http://localhost:5173");
+    }
     private HttpResponse<String> send(HttpRequest.Builder request) throws Exception {
         return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
     }
