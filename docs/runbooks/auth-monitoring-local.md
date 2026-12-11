@@ -15,16 +15,16 @@ set -a
 . ./.env
 set +a
 
-# Ключи находятся вне репозитория. Не перезаписывайте существующую пару.
+# Каждый запуск примера создаёт отдельную пару вне репозитория.
 umask 077
-mkdir -p /private/tmp/dcp-local-keys
+export DCP_KEY_DIR="$(mktemp -d /private/tmp/dcp-local-keys.XXXXXX)"
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 \
-  -out /private/tmp/dcp-local-keys/auth-private.pem
-openssl pkey -in /private/tmp/dcp-local-keys/auth-private.pem -pubout \
-  -out /private/tmp/dcp-local-keys/auth-public.pem
+  -out "$DCP_KEY_DIR/auth-private.pem"
+openssl pkey -in "$DCP_KEY_DIR/auth-private.pem" -pubout \
+  -out "$DCP_KEY_DIR/auth-public.pem"
 
-export AUTH_JWT_PRIVATE_KEY_FILE=file:/private/tmp/dcp-local-keys/auth-private.pem
-export AUTH_JWT_PUBLIC_KEY_FILE=file:/private/tmp/dcp-local-keys/auth-public.pem
+export AUTH_JWT_PRIVATE_KEY_FILE="file:$DCP_KEY_DIR/auth-private.pem"
+export AUTH_JWT_PUBLIC_KEY_FILE="file:$DCP_KEY_DIR/auth-public.pem"
 export AUTH_BOOTSTRAP_ADMIN_USERNAME=admin
 export AUTH_BOOTSTRAP_ADMIN_EMAIL=admin@example.test
 export AUTH_BOOTSTRAP_ADMIN_FIRST_NAME=Local
