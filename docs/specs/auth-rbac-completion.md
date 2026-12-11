@@ -64,3 +64,7 @@
 ## 7. Уточнение после полного запуска Monitoring
 
 Интеграционный тест выявил несоответствие `energy_measurements.checksum`: существующая SQL-миграция создаёт `CHAR(64)`, а JPA ожидает `VARCHAR(64)`, из-за чего `ddl-auto: validate` останавливает запуск. Схема и API сохраняются. Дополнительный `owned_path` dev-edge — `services/monitoring-service/src/main/java/com/bank/dcp/monitoring/measurement/entity/EnergyMeasurement.java`: привести JDBC/column mapping checksum к существующему `CHAR(64)`. Остальные файлы measurement не входят в задачу.
+
+## 8. Уточнение после независимой проверки CORS
+
+Реальный Gateway возвращает два одинаковых `Access-Control-Allow-Origin`, если downstream Auth уже добавил этот заголовок своим CorsFilter. Браузер блокирует такой ответ. Дополнительный `owned_path` dev-edge — `gateway/api-gateway/src/main/resources/application.yml`: добавить дедупликацию CORS response headers для маршрутов Gateway. Разрешённый origin, public API и схема БД сохраняются; тест должен проверять ровно один ACAO в ответе на actual запрос с Origin, а не только preflight.
