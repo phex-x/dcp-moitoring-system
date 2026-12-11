@@ -38,6 +38,7 @@ public class AuthAuditEventEntity {
     @Column(name = "outcome", nullable = false, length = 16)
     private String outcome;
 
+    @org.hibernate.annotations.ColumnTransformer(write = "cast(? as inet)")
     @Column(name = "ip", columnDefinition = "inet")
     private String ip;
 
