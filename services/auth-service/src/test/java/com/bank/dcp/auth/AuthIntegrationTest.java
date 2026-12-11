@@ -362,6 +362,30 @@ class AuthIntegrationTest {
         }
     }
 
+    @Test
+    void refreshWaitingOnLogoutCannotIssueASuccessor() throws Exception {
+        UserResponse member = register("member");
+        TokenResponse initial = login("member");
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var pending = new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.Future<TokenResponse>>();
+            transaction.executeWithoutResult(status -> {
+                userRepository.findByIdForUpdate(member.id()).orElseThrow();
+                auth.logout(member.id(), initial.refreshToken(), "127.0.0.1");
+                var started = new java.util.concurrent.CountDownLatch(1);
+                pending.set(executor.submit(() -> {
+                    started.countDown();
+                    return auth.refresh(initial.refreshToken(), "127.0.0.1");
+                }));
+                assertThatCode(() -> assertThat(started.await(5, TimeUnit.SECONDS)).isTrue()).doesNotThrowAnyException();
+                assertThatThrownBy(() -> pending.get().get(150, TimeUnit.MILLISECONDS))
+                        .isInstanceOf(java.util.concurrent.TimeoutException.class);
+            });
+            assertThatThrownBy(() -> pending.get().get(10, TimeUnit.SECONDS))
+                    .isInstanceOf(java.util.concurrent.ExecutionException.class).hasCauseInstanceOf(AuthException.class);
+        }
+        assertThat(jdbc.queryForObject("select count(*) from refresh_tokens where user_id=? and revoked_at is null", Long.class, member.id())).isZero();
+    }
+
     private UserResponse register(String username) {
         return auth.register(new RegisterRequest(username, username.toUpperCase() + "@EXAMPLE.TEST", PASSWORD, "First", "Last"), "127.0.0.1");
     }
