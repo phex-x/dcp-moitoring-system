@@ -63,4 +63,4 @@
 
 ## 7. Уточнение после полного запуска Monitoring
 
-Интеграционный тест выявил несоответствие `energy_measurements.checksum`: существующая SQL-миграция создаёт `CHAR(64)`, а JPA ожидает `VARCHAR(64)`, из-за чего `ddl-auto: validate` останавливает запуск. Схема и API сохраняются. Дополнительный `owned_path` dev-edge — `services/monitoring-service/src/main/java/com/bank/dcp/monitoring/measurement/entity/EnergyMeasurement.java`: привести JDBC/column mapping checksum к существующему `CHAR(64)`. Если фактический файл называется иначе, разрешён ровно класс entity таблицы `energy_measurements` в том же пакете; остальные файлы measurement не входят в задачу.
+Интеграционный тест выявил несоответствие `energy_measurements.checksum`: существующая SQL-миграция создаёт `CHAR(64)`, а JPA ожидает `VARCHAR(64)`, из-за чего `ddl-auto: validate` останавливает запуск. Схема и API сохраняются. Дополнительный `owned_path` dev-edge — `services/monitoring-service/src/main/java/com/bank/dcp/monitoring/measurement/entity/EnergyMeasurement.java`: привести JDBC/column mapping checksum к существующему `CHAR(64)`. Остальные файлы measurement не входят в задачу.
