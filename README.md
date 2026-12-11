@@ -1,20 +1,24 @@
 # DCP Energy Monitoring System
 
-Начальный каркас монорепозитория: три Spring Boot-сервиса, API Gateway, React-клиент и локальная инфраструктура.
+Монорепозиторий системы мониторинга энергопотребления ЦОД. Java 21, Spring Boot 3.5.16, Maven, PostgreSQL, Redis и Kafka в Docker Compose.
 
 ## Сервисы
 
-- `auth-service` — аутентификация и роли.
-- `monitoring-service` — инфраструктура ЦОД и измерения.
-- `ecology-service` — каталог данных и экологический анализ.
-- `gateway/api-gateway` — единая точка входа.
+| Модуль | Порт | Состояние |
+| --- | --- | --- |
+| `gateway/api-gateway` | 8080 | Маршрутизация Auth/Monitoring, проверка JWT, CORS, очистка клиентских identity-заголовков |
+| `services/auth-service` | 8081 | Регистрация, login/refresh/logout, RS256 JWT, пользователи/роли, аудит, Redis rate limit |
+| `services/monitoring-service` | 8082 | CRUD инфраструктуры, измерения, simulator, история сборов, dashboard, JWT/RBAC |
+| `services/ecology-service` | 8083 | Каркас; каталог и анализ ещё не реализованы |
 
-Сервисы запускаются независимо; бизнес-функции пока не реализованы.
+React-клиент ещё не создан. Kafka доступна в Compose; публикация событий через outbox пока не реализована. Полная карта оставшейся работы — в [плане продолжения](docs/implementation-status.md).
 
 ## Локальная инфраструктура
 
-Скопируйте `.env.example` в `.env`, задайте локальный пароль и запустите `docker compose up -d`. Compose поднимает PostgreSQL с базами `auth_db`, `monitoring_db`, `ecology_db`, Kafka и Redis.
+Скопируйте `.env.example` в `.env`, задайте локальный пароль и запустите `docker compose up -d`. Compose поднимает PostgreSQL с базами `auth_db`, `monitoring_db`, `ecology_db`, Kafka и Redis. Приложения запускаются отдельно; Maven сам не читает `.env`.
 
-Java-сервисы используют Spring Boot 3.5.16, Java 21 и Maven. Запуск отдельного сервиса: `mvn -pl services/auth-service spring-boot:run` (аналогично `monitoring-service`, `ecology-service`; gateway находится в `gateway/api-gateway`).
+Перед запуском Auth создайте пару RSA-ключей и задайте bootstrap ADMIN. [Пошаговый запуск и проверка API](docs/runbooks/auth-monitoring-local.md) описывают команды, переменные и выдачу ролей. Auth, Gateway и Monitoring требуют согласованный публичный ключ. Ecology пока не входит в рабочий сценарий.
 
-Actuator health доступен по `/actuator/health`. Реализация REST API, безопасности, миграций, frontend и интеграционных контрактов будет добавляться отдельными этапами.
+На Java 21 запустите проверки командой `mvn -B -ntp clean verify`. Для интеграционных тестов Auth нужен работающий Docker с доступом к PostgreSQL-образу; реальные БД разработки не используются. Результаты и пропуски тестов доступны в `*/target/surefire-reports/`.
+
+Health: `/actuator/health`. Контракты: [Auth/RBAC](docs/specs/auth-rbac.md), [завершение и интеграция](docs/specs/auth-rbac-completion.md), [Monitoring](services/monitoring-service/README.md), [dashboard API](docs/api/monitoring-dashboard.md).
