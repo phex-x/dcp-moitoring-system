@@ -3,11 +3,18 @@ server:
 spring:
   application:
     name: monitoring-service
-auth:
-  jwt:
-    public-key-location: ${AUTH_JWT_PUBLIC_KEY_FILE:file:/run/secrets/auth-jwt-public.pem}
-    issuer: ${AUTH_JWT_ISSUER:dcp-auth}
-    audience: ${AUTH_JWT_AUDIENCE:dcp-api}
+  messages:
+    basename: messages
+  datasource:
+    url: ${MONITORING_DB_URL:jdbc:postgresql://localhost:5432/monitoring_db}
+    username: ${MONITORING_DB_USERNAME:dcp}
+    password: ${MONITORING_DB_PASSWORD:dcp_local}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
 management:
   endpoints:
     web:
@@ -16,3 +23,9 @@ management:
   endpoint:
     health:
       show-details: never
+
+auth:
+  jwt:
+    public-key-location: ${AUTH_JWT_PUBLIC_KEY_FILE:file:/run/secrets/auth-jwt-public.pem}
+    issuer: ${AUTH_JWT_ISSUER:dcp-auth}
+    audience: ${AUTH_JWT_AUDIENCE:dcp-api}
