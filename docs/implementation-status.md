@@ -17,6 +17,8 @@
 
 Этап завершения Auth проверен независимым ревью: исправлены конкурентные изменения ADMIN и refresh, транзакции аудита, JWT, запуск Monitoring и CORS Gateway. Полный `clean verify`: 174 теста, 0 failures/errors/skipped. Подробности и границы проверки — [отчёт ревью](reviews/auth-rbac-completion.md). Контракт — [auth-rbac-completion.md](specs/auth-rbac-completion.md), запуск — [инструкция](runbooks/auth-monitoring-local.md).
 
+Этап доработок Monitoring проверен на Java21: полный `clean verify` — 207 тестов, 0 failures/errors/skipped. Проверены автоматический tick, конкурентные sync/import, откат записи, replay, SQL-агрегаты и цикл upgrade/rollback/reapply миграций. Контракт — [monitoring-completion.md](specs/monitoring-completion.md), результат независимого QA — [отчёт](reviews/monitoring-completion.md).
+
 ## Оставшаяся работа
 
 | Этап | Результат и зависимости |
