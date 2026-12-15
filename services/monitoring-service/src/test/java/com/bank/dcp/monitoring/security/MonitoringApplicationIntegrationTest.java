@@ -80,6 +80,55 @@ class MonitoringApplicationIntegrationTest {
         assertThat(authorized.getBody().get("content")).isEqualTo(List.of());
     }
 
+    @Autowired com.fasterxml.jackson.databind.ObjectMapper json;
+
+    @Test
+    void swaggerDocumentsRealOperationsSchemasAndPublicResources() throws Exception {
+        var response = http.getForEntity("/v3/api-docs", String.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        var document = json.readTree(response.getBody());
+        assertThat(document.at("/info/title").asText()).isEqualTo("Monitoring Service API");
+        assertThat(document.at("/components/securitySchemes/bearerAuth/scheme").asText()).isEqualTo("bearer");
+        assertThat(document.at("/security/0/bearerAuth").isArray()).isTrue();
+        var paths = document.path("paths");
+        int operations = 0;
+        for (var path : paths) {
+            for (var method : List.of("get", "post", "patch", "delete")) {
+                var operation = path.path(method);
+                if (operation.isMissingNode()) continue;
+                operations++;
+                assertThat(operation.path("summary").asText()).isNotBlank();
+                assertThat(operation.path("description").asText()).contains("Роли:");
+                assertThat(operation.at("/responses/401/content/application~1problem+json/schema/$ref").asText())
+                        .endsWith("MonitoringSecurityProblem");
+                if (method.equals("get")) assertThat(operation.has("requestBody")).isFalse();
+            }
+        }
+        assertThat(operations).isEqualTo(31);
+        var list = paths.path("/api/v1/measurements").path("get");
+        var names = new java.util.ArrayList<String>();
+        list.path("parameters").forEach(parameter -> names.add(parameter.path("name").asText()));
+        assertThat(names).contains("page", "size", "sort", "from", "to", "minPower", "maxPower", "qualityStatus", "serverId");
+        assertThat(names).doesNotContain("pageable", "filter");
+        var schemas = document.at("/components/schemas");
+        assertThat(schemas.at("/EnergyMeasurementRequest/required").toString()).contains("serverId", "sourceId", "powerW", "qualityStatus");
+        assertThat(schemas.at("/EnergyMeasurementRequest/properties/powerW/description").asText()).contains("W");
+        assertThat(schemas.at("/EnergyMeasurementRequest/properties/powerW/minimum").decimalValue()).isEqualByComparingTo("0");
+        assertThat(paths.path("/api/v1/measurements").at("/post/responses/201/content/application~1json/schema/$ref").asText())
+                .endsWith("EnergyMeasurementResponse");
+        assertThat(paths.path("/api/v1/data-centers/{id}").at("/delete/responses/204").has("content")).isFalse();
+        assertThat(http.getForEntity("/v3/api-docs.yaml", String.class).getBody()).contains("openapi:", "Monitoring Service API");
+        var redirect = java.net.http.HttpClient.newHttpClient().send(
+                java.net.http.HttpRequest.newBuilder(java.net.URI.create(http.getRootUri() + "/swagger-ui.html")).GET().build(),
+                java.net.http.HttpResponse.BodyHandlers.ofString());
+        assertThat(redirect.statusCode()).isEqualTo(302);
+        assertThat(redirect.headers().firstValue("Location")).contains("/swagger-ui/index.html");
+        assertThat(http.getForEntity("/swagger-ui/index.html", String.class).getBody()).contains("Swagger UI");
+        assertThat(http.getForEntity("/swagger-ui/swagger-ui-bundle.js", String.class).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(http.getForEntity("/v3/api-docs/swagger-config", String.class).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(http.getForEntity("/api/v1/data-centers", String.class).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
     private static String accessToken() throws Exception {
         var jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.RS256), new JWTClaimsSet.Builder()
                 .subject("00000000-0000-0000-0000-000000000001").issuer("dcp-auth").audience("dcp-api")

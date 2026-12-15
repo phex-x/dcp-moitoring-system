@@ -18,6 +18,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
 import org.springframework.security.core.GrantedAuthority;
@@ -85,7 +86,8 @@ public class GatewaySecurityConfiguration {
     SecurityWebFilterChain gatewaySecurityFilterChain(
             ServerHttpSecurity http,
             Converter<Jwt, Mono<AbstractAuthenticationToken>> jwtAuthenticationConverter,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            @Value("${springdoc.api-docs.enabled:true}") boolean apiDocsEnabled) {
         ServerAuthenticationEntryPoint authenticationEntryPoint = (exchange, exception) ->
                 writeProblem(objectMapper, exchange, HttpStatus.UNAUTHORIZED, "AUTHENTICATION_ERROR", "Authentication required");
         ServerAccessDeniedHandler accessDeniedHandler = (exchange, exception) ->
@@ -96,6 +98,11 @@ public class GatewaySecurityConfiguration {
                 .authorizeExchange(authorize -> authorize
                         .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .pathMatchers(HttpMethod.GET, "/actuator/health", "/actuator/info").permitAll()
+                        .pathMatchers(HttpMethod.GET, "/swagger-ui.html", "/swagger-ui/**", "/webjars/swagger-ui/**",
+                                "/v3/api-docs", "/v3/api-docs.yaml", "/v3/api-docs/swagger-config",
+                                "/v3/api-docs/auth-service", "/v3/api-docs/monitoring-service",
+                                "/v3/api-docs/ecology-service")
+                        .access((authentication, context) -> Mono.just(new AuthorizationDecision(apiDocsEnabled)))
                         .pathMatchers(HttpMethod.POST,
                                 "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh").permitAll()
                         .pathMatchers("/api/v1/auth/logout", "/api/v1/auth/me").authenticated()
