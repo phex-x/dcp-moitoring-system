@@ -40,6 +40,7 @@ public class MeasurementSourceService {
     private static final int DEFAULT_SAMPLES_PER_SERVER = Constants.Validation.DEFAULT_SAMPLES_PER_SERVER;
 
     private final MeasurementSourceRepository sourceRepository;
+    private final com.bank.dcp.monitoring.collector.CollectorSyncService syncService;
     private final DataCenterRepository dataCenterRepository;
     private final CollectorJobRepository jobRepository;
     private final EnergyMeasurementRepository measurementRepository;
@@ -75,7 +76,8 @@ public class MeasurementSourceService {
 
     @Transactional
     public MeasurementSourceResponse patch(UUID id, MeasurementSourcePatchRequest request) {
-        MeasurementSource source = getSourceById(id);
+        MeasurementSource source = sourceRepository.findForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException(Constants.ResourceNames.SOURCE, id));
         if (Objects.nonNull(request.status()) && !source.getStatus().canTransitionTo(request.status())) {
             throw new BusinessRuleViolationException(Constants.Messages.INVALID_SOURCE_STATUS_TRANSITION);
         }
@@ -90,7 +92,8 @@ public class MeasurementSourceService {
 
     @Transactional
     public void deactivate(UUID id) {
-        MeasurementSource source = getSourceById(id);
+        MeasurementSource source = sourceRepository.findForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException(Constants.ResourceNames.SOURCE, id));
         if (!source.getStatus().canTransitionTo(MeasurementSourceStatus.INACTIVE)) {
             throw new BusinessRuleViolationException(Constants.Messages.SOURCE_CANNOT_BE_INACTIVE);
         }
@@ -100,7 +103,8 @@ public class MeasurementSourceService {
 
     @Transactional
     public SourceAvailabilityResponse test(UUID id) {
-        MeasurementSource source = getSourceById(id);
+        MeasurementSource source = sourceRepository.findForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException(Constants.ResourceNames.SOURCE, id));
         Instant checkedAt = Instant.now();
         boolean available = source.getType() == MeasurementSourceType.SIMULATOR
                 && source.getStatus() != MeasurementSourceStatus.INACTIVE;
@@ -123,35 +127,9 @@ public class MeasurementSourceService {
                 .build();
     }
 
-    @Transactional
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
     public CollectorJobResponse synchronize(UUID id, CollectorSyncRequest request) {
-        MeasurementSource source = getSourceById(id);
-        if (source.getStatus() != MeasurementSourceStatus.ACTIVE) {
-            throw new BusinessRuleViolationException(Constants.Messages.INACTIVE_SOURCE_SYNCHRONIZATION);
-        }
-
-        int samplesPerServer = Objects.isNull(request) || Objects.isNull(request.samplesPerServer())
-                ? DEFAULT_SAMPLES_PER_SERVER
-                : request.samplesPerServer();
-        Instant startedAt = Instant.now();
-        CollectorJob job = jobMapper.createStarted(source, startedAt);
-        job = jobRepository.saveAndFlush(job);
-
-        try {
-            List<EnergyMeasurement> measurements = telemetryCollector.collect(source, samplesPerServer);
-            measurementRepository.saveAll(measurements);
-            Instant finishedAt = Instant.now();
-            jobMapper.markSucceeded(job, finishedAt, measurements.size());
-            sourceMapper.recordSyncSuccess(source, finishedAt);
-        } catch (RuntimeException exception) {
-            Instant finishedAt = Instant.now();
-            jobMapper.markFailed(job, finishedAt, exception.getMessage());
-            sourceMapper.recordSyncFailure(source, finishedAt, exception.getMessage());
-        }
-
-        sourceRepository.save(source);
-        CollectorJob savedJob = jobRepository.saveAndFlush(job);
-        return jobMapper.toResponse(savedJob);
+        return syncService.synchronize(id, request, false);
     }
 
     private MeasurementSource getSourceById(UUID id) {
