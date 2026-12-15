@@ -40,6 +40,8 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class MeasurementService {
     private final EnergyMeasurementRepository measurementRepository;
+    private final MeasurementImportReplay importReplay;
+    private final jakarta.persistence.EntityManager entityManager;
     private final ServerRepository serverRepository;
     private final MeasurementSourceRepository sourceRepository;
     private final EnergyMeasurementMapper measurementMapper;
@@ -130,6 +132,34 @@ public class MeasurementService {
                 .savedCount(savedMeasurements.size())
                 .measurementIds(measurementIds)
                 .build();
+    }
+
+    @Transactional
+    public EnergyMeasurementResponse create(EnergyMeasurementRequest request, String subject, String key) {
+        return importReplay.execute(subject, "SINGLE", key, request, EnergyMeasurementResponse.class, () -> create(request));
+    }
+
+    @Transactional
+    public MeasurementBulkResponse createBulk(MeasurementBulkRequest request, String subject, String key) {
+        return importReplay.execute(subject, "BULK", key, request, MeasurementBulkResponse.class, () -> createBulk(request));
+    }
+
+    public com.bank.dcp.monitoring.measurement.dto.MeasurementAggregateResponse aggregate(MeasurementFilter filter) {
+        validateFilter(filter);
+        var cb = entityManager.getCriteriaBuilder();
+        var query = cb.createTupleQuery();
+        var root = query.from(EnergyMeasurement.class);
+        var power = root.<BigDecimal>get("powerW");
+        var sum = cb.sum(power);
+        query.multiselect(cb.count(root), cb.min(power), cb.max(power), sum,
+                cb.sum(root.<BigDecimal>get("energyIntervalKwh")))
+                .where(MeasurementSpecifications.byFilter(filter).toPredicate(root, query, cb));
+        var row = entityManager.createQuery(query).getSingleResult();
+        long count = row.get(0, Long.class);
+        BigDecimal average = count == 0 ? null : row.get(3, BigDecimal.class).divide(BigDecimal.valueOf(count), 6, java.math.RoundingMode.HALF_UP);
+        BigDecimal energy = row.get(4, BigDecimal.class);
+        return new com.bank.dcp.monitoring.measurement.dto.MeasurementAggregateResponse(count,
+                row.get(1, BigDecimal.class), row.get(2, BigDecimal.class), average, energy == null ? BigDecimal.ZERO : energy);
     }
 
     private EnergyMeasurement toEntity(
