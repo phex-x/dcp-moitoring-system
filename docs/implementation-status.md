@@ -10,8 +10,10 @@
 | Auth | 14 endpoints, пользователи и роли, Argon2id, RS256 JWT, refresh rotation, bootstrap ADMIN, аудит, Redis rate limit |
 | Безопасность | Gateway проверяет JWT и очищает identity/IP-заголовки; Monitoring самостоятельно проверяет JWT и RBAC |
 | Monitoring | Liquibase/JPA, CRUD ЦОД/стоек/серверов/источников, статусы, валидация, фильтрация/пагинация, одиночный и bulk импорт, временные ряды |
-| Сбор | Simulator, ручные test/sync, журнал collector jobs |
+| Сбор | Simulator, ручные test/sync, opt-in расписание с persisted интервалами, распределённая защита sync, журнал collector jobs |
+| Импорт и агрегаты | Опциональный Idempotency-Key с атомарным replay одиночного/bulk импорта; SQL count/MIN/MAX/AVG мощности и сумма энергии по фильтрам |
 | Dashboard | Сводка ЦОД, power/energy series, server-status; PUE при явно переданной facility energy |
+| OpenAPI | Swagger UI и JSON/YAML всех модулей; Gateway объединяет выбор документации сервисов |
 
 Этап завершения Auth проверен независимым ревью: исправлены конкурентные изменения ADMIN и refresh, транзакции аудита, JWT, запуск Monitoring и CORS Gateway. Полный `clean verify`: 174 теста, 0 failures/errors/skipped. Подробности и границы проверки — [отчёт ревью](reviews/auth-rbac-completion.md). Контракт — [auth-rbac-completion.md](specs/auth-rbac-completion.md), запуск — [инструкция](runbooks/auth-monitoring-local.md).
 
@@ -28,7 +30,7 @@
 | 7. React | Клиент ещё не создан: login, infrastructure, measurements/charts, catalog/analysis/retention/audit/admin |
 | 8. Демонстрационный стенд | Повторяемый seed, запуск приложений с инфраструктурой, резервное копирование/восстановление с checksum, демонстрация сквозного сценария |
 
-Дополнительно остаются scheduled source-sync, `/measurements/aggregate`, идемпотентность импорта, Redis cache, аудит Monitoring, OpenAPI, сквозной формат ошибок/корреляция, Prometheus registry/Grafana, CI и нагрузочные проверки. Actuator exposure `prometheus` в YAML сам по себе не создаёт рабочий Prometheus endpoint без registry.
+Дополнительно остаются Redis cache, аудит Monitoring, сквозной формат ошибок/корреляция, Prometheus registry/Grafana, CI и нагрузочные проверки. CI выполняется отдельной задачей девопса; контракт Ecology выбирает пользователь. Настройки расписания, гарантия replay и ограничения агрегатов описаны в [инструкции Monitoring](runbooks/monitoring-completion.md). Actuator exposure `prometheus` в YAML сам по себе не создаёт рабочий Prometheus endpoint без registry.
 
 ## Расхождения, которые нельзя решать молча
 
