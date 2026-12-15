@@ -3,6 +3,14 @@ server:
 spring:
   application:
     name: ecology-service
+  web:
+    resources:
+      add-mappings: ${API_DOCS_ENABLED:true}
+  # В каркасе ещё нет сущностей и источника данных; включить при реализации хранения.
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+      - org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration
 management:
   endpoints:
     web:
@@ -11,3 +19,11 @@ management:
   endpoint:
     health:
       show-details: never
+springdoc:
+  api-docs:
+    enabled: ${API_DOCS_ENABLED:true}
+  swagger-ui:
+    enabled: ${API_DOCS_ENABLED:true}
+    disable-swagger-default-url: true
+    operations-sorter: alpha
+    tags-sorter: alpha
