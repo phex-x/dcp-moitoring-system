@@ -3,6 +3,7 @@ package com.bank.dcp.monitoring.common;
 import com.bank.dcp.monitoring.common.exception.BusinessRuleViolationException;
 import com.bank.dcp.monitoring.common.exception.InvalidRequestException;
 import com.bank.dcp.monitoring.common.exception.ResourceNotFoundException;
+import com.bank.dcp.monitoring.common.exception.ResourceConflictException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -27,7 +28,11 @@ public class MonitoringExceptionHandler {
         return problem(HttpStatus.NOT_FOUND, Constants.Messages.NOT_FOUND, exception.getMessage());
     }
 
-    @ExceptionHandler({InvalidRequestException.class, MethodArgumentNotValidException.class})
+    @ExceptionHandler({InvalidRequestException.class, MethodArgumentNotValidException.class,
+            org.springframework.validation.BindException.class,
+            org.springframework.http.converter.HttpMessageNotReadableException.class,
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,
+            org.springframework.web.method.annotation.HandlerMethodValidationException.class})
     ResponseEntity<ProblemDetail> invalidRequest(Exception exception) {
         ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, exception.getMessage());
         detail.setTitle(message(Constants.Messages.VALIDATION_FAILED));
@@ -53,6 +58,11 @@ public class MonitoringExceptionHandler {
                 Constants.Messages.RESOURCE_CONFLICT,
                 message(Constants.Messages.DUPLICATE_RESOURCE)
         );
+    }
+
+    @ExceptionHandler(ResourceConflictException.class)
+    ResponseEntity<ProblemDetail> resourceConflict(ResourceConflictException exception) {
+        return problem(HttpStatus.CONFLICT, Constants.Messages.RESOURCE_CONFLICT, exception.getMessage());
     }
 
     private ResponseEntity<ProblemDetail> problem(HttpStatus status, String code, String message) {
