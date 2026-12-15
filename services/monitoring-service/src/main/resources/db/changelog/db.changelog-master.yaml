@@ -14,3 +14,33 @@ databaseChangeLog:
             relativeToChangelogFile: true
             splitStatements: true
             stripComments: true
+  - changeSet:
+      id: 002-collector-scheduling
+      author: Dmitriy Serov
+      changes:
+        - sqlFile:
+            path: sql/migration/002-collector-scheduling.sql
+            relativeToChangelogFile: true
+            splitStatements: true
+            stripComments: true
+      rollback:
+        - sqlFile:
+            path: sql/rollback/002-collector-scheduling-rollback.sql
+            relativeToChangelogFile: true
+            splitStatements: true
+            stripComments: true
+  - changeSet:
+      id: 003-measurement-import-keys
+      author: Dmitriy Serov
+      changes:
+        - sqlFile:
+            path: sql/migration/003-measurement-import-keys.sql
+            relativeToChangelogFile: true
+            splitStatements: true
+            stripComments: true
+      rollback:
+        - sqlFile:
+            path: sql/rollback/003-measurement-import-keys-rollback.sql
+            relativeToChangelogFile: true
+            splitStatements: true
+            stripComments: true

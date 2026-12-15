@@ -37,6 +37,8 @@ public class MeasurementSource {
     private MeasurementSourceStatus status;
     @Column(name="poll_interval_sec")
     private Integer pollIntervalSec;
+    @Column(name="last_attempt_at")
+    private Instant lastAttemptAt;
     @Column(name="last_success_at")
     private Instant lastSuccessAt;
     @Column(name="last_error_at")

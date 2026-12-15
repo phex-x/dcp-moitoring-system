@@ -104,12 +104,21 @@ class MonitoringApplicationIntegrationTest {
                 if (method.equals("get")) assertThat(operation.has("requestBody")).isFalse();
             }
         }
-        assertThat(operations).isEqualTo(31);
+        assertThat(operations).isEqualTo(32);
         var list = paths.path("/api/v1/measurements").path("get");
         var names = new java.util.ArrayList<String>();
         list.path("parameters").forEach(parameter -> names.add(parameter.path("name").asText()));
         assertThat(names).contains("page", "size", "sort", "from", "to", "minPower", "maxPower", "qualityStatus", "serverId");
         assertThat(names).doesNotContain("pageable", "filter");
+        var aggregate = paths.path("/api/v1/measurements/aggregate").path("get");
+        assertThat(aggregate.path("parameters").toString()).doesNotContain("pageable", "\"page\"", "\"size\"", "\"sort\"");
+        assertThat(aggregate.at("/responses/200/content/application~1json/schema/$ref").asText())
+                .endsWith("MeasurementAggregateResponse");
+        assertThat(aggregate.at("/responses").has("404")).isFalse();
+        for (String endpoint : List.of("/api/v1/measurements", "/api/v1/measurements/bulk")) {
+            assertThat(paths.path(endpoint).at("/post/parameters").toString()).contains("Idempotency-Key");
+        }
+        assertThat(paths.path("/api/v1/sources/{id}/sync").at("/post/responses").has("409")).isTrue();
         var schemas = document.at("/components/schemas");
         assertThat(schemas.at("/EnergyMeasurementRequest/required").toString()).contains("serverId", "sourceId", "powerW", "qualityStatus");
         assertThat(schemas.at("/EnergyMeasurementRequest/properties/powerW/description").asText()).contains("W");

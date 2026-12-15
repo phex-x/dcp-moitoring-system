@@ -45,7 +45,7 @@ class GatewayHttpSecurityTest {
         return Stream.of("ADMIN", "STORAGE_ADMIN", "AUDITOR", "DATA_STEWARD", "USER")
                 .flatMap(role -> Stream.of("/api/v1/data-centers", "/api/v1/racks", "/api/v1/servers",
                                 "/api/v1/sources", "/api/v1/collector/jobs", "/api/v1/dashboard/data-centers/" + ID + "/summary",
-                                "/api/v1/measurements", "/api/v1/measurements/series")
+                                "/api/v1/measurements", "/api/v1/measurements/series", "/api/v1/measurements/aggregate")
                         .map(path -> Arguments.of(role, path,
                                 role.equals("USER") || role.equals("DATA_STEWARD") && !path.startsWith("/api/v1/measurements")
                                         ? 403 : 204)));

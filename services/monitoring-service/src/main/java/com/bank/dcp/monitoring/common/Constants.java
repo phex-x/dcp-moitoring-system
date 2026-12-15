@@ -74,6 +74,8 @@ public final class Constants {
         public static final String DATA_CENTER_POWER_ENERGY_SERIES = "/data-centers/{dataCenterId}/power-energy-series";
         public static final String DATA_CENTER_SERVER_STATUS = "/data-centers/{dataCenterId}/server-status";
         public static final String SERIES = "/series";
+        public static final String AGGREGATE = "/aggregate";
+        public static final String IDEMPOTENCY_KEY = "Idempotency-Key";
         public static final String BULK = "/bulk";
         public static final String RESOURCE_ID = "/{id}";
         public static final String SOURCE_TEST = "/{id}/test";

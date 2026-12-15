@@ -70,12 +70,12 @@ public class MonitoringOpenApiConfiguration {
             operation.getResponses().addApiResponse("401", error("AUTHENTICATION_ERROR — требуется действительный JWT", true));
             operation.getResponses().addApiResponse("403", error("AUTHORIZATION_ERROR — недостаточно прав", true));
             operation.getResponses().addApiResponse("400", error("VALIDATION_ERROR — неверные поля, параметры, период или сортировка", false));
-            if (!Set.of("list", "series").contains(method)
+            if (!Set.of("list", "series", "aggregate").contains(method)
                     && !(controller.equals("DataCenterController") && method.equals("create"))) {
                 operation.getResponses().addApiResponse("404", error("NOT_FOUND — ресурс или связанная запись не найдены", false));
             }
-            if (Set.of("create", "createBulk", "patch").contains(method)) {
-                operation.getResponses().addApiResponse("409", error("RESOURCE_CONFLICT — нарушена уникальность данных", false));
+            if (Set.of("create", "createBulk", "patch", "synchronize").contains(method)) {
+                operation.getResponses().addApiResponse("409", error("RESOURCE_CONFLICT — конфликт данных, повтор ключа с другим телом или источник уже синхронизируется", false));
             }
             if (Set.of("patch", "deactivate", "synchronize").contains(method)) {
                 operation.getResponses().addApiResponse("422", error("BUSINESS_RULE_VIOLATION — недопустимое состояние или переход статуса", false));

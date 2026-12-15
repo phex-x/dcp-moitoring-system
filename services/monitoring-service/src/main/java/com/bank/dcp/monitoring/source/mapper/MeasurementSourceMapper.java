@@ -18,6 +18,7 @@ import java.time.Instant;
 @DecoratedWith(MeasurementSourceMapperDecorator.class)
 public interface MeasurementSourceMapper {
     @Mapping(target = "id", ignore = true)
+    @Mapping(target = "lastAttemptAt", ignore = true)
     @Mapping(target = "lastSuccessAt", ignore = true)
     @Mapping(target = "lastErrorAt", ignore = true)
     @Mapping(target = "lastError", ignore = true)
@@ -31,6 +32,7 @@ public interface MeasurementSourceMapper {
 
     @BeanMapping(nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     @Mapping(target = "id", ignore = true)
+    @Mapping(target = "lastAttemptAt", ignore = true)
     @Mapping(target = "lastSuccessAt", ignore = true)
     @Mapping(target = "lastErrorAt", ignore = true)
     @Mapping(target = "lastError", ignore = true)

@@ -100,10 +100,12 @@ class GatewayApplicationIntegrationTest {
     void realGatewayAllowsFrontendPreflightAndRejectsOtherOrigins() throws Exception {
         var allowed = send(HttpRequest.newBuilder(uri("/api/v1/servers"))
                 .header("Origin", "http://localhost:5173").header("Access-Control-Request-Method", "POST")
-                .header("Access-Control-Request-Headers", "Authorization,Content-Type")
+                .header("Access-Control-Request-Headers", "Authorization,Content-Type,Idempotency-Key")
                 .method("OPTIONS", HttpRequest.BodyPublishers.noBody()));
         assertThat(allowed.statusCode()).isEqualTo(200);
         assertThat(allowed.headers().firstValue("Access-Control-Allow-Origin")).contains("http://localhost:5173");
+        assertThat(allowed.headers().firstValue("Access-Control-Allow-Headers").orElseThrow().toLowerCase(java.util.Locale.ROOT))
+                .contains("idempotency-key");
         var rejected = send(HttpRequest.newBuilder(uri("/api/v1/servers"))
                 .header("Origin", "https://untrusted.invalid").header("Access-Control-Request-Method", "POST")
                 .method("OPTIONS", HttpRequest.BodyPublishers.noBody()));
@@ -120,6 +122,17 @@ class GatewayApplicationIntegrationTest {
         var user = send(HttpRequest.newBuilder(uri("/api/v1/servers"))
                 .header("Authorization", "Bearer " + token("USER")).GET());
         assertThat(user.statusCode()).isEqualTo(403);
+    }
+
+    @Test
+    void realGatewayForwardsImportIdempotencyKey() throws Exception {
+        var response = send(HttpRequest.newBuilder(uri("/api/v1/measurements"))
+                .header("Authorization", "Bearer " + token("ADMIN"))
+                .header("Idempotency-Key", "measurement-import-1")
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{}")));
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(header(JSON.readTree(response.body()), "Idempotency-Key")).isEqualTo("measurement-import-1");
     }
 
     private URI uri(String path) { return URI.create("http://127.0.0.1:" + port + path); }

@@ -27,6 +27,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import java.util.UUID;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import com.bank.dcp.monitoring.common.exception.InvalidRequestException;
+import com.bank.dcp.monitoring.measurement.dto.MeasurementAggregateResponse;
 
 @Tag(name = "Измерения")
 @RestController
@@ -47,6 +54,12 @@ public class MeasurementController {
         return measurementService.series(filter, pageable);
     }
 
+    @GetMapping(Constants.Api.AGGREGATE)
+    @Operation(summary="Получить агрегаты измерений", description="MIN/MAX/AVG мощности и сумма энергии по фильтрам, границы включительны. Все качества по умолчанию. Роли: ADMIN, STORAGE_ADMIN, AUDITOR, DATA_STEWARD.")
+    public MeasurementAggregateResponse aggregate(@ParameterObject @Valid @ModelAttribute MeasurementFilter filter) {
+        return measurementService.aggregate(filter);
+    }
+
     @GetMapping(Constants.Api.RESOURCE_ID)
     @Operation(summary = "Получить измерение по UUID", description = "Роли: ADMIN, STORAGE_ADMIN, AUDITOR, DATA_STEWARD.")
     public EnergyMeasurementResponse getById(@PathVariable UUID id) {
@@ -56,14 +69,23 @@ public class MeasurementController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Создать измерение", description = "Роли: ADMIN, STORAGE_ADMIN.")
-    public EnergyMeasurementResponse create(@Valid @RequestBody EnergyMeasurementRequest request) {
-        return measurementService.create(request);
+    @Parameter(name=Constants.Api.IDEMPOTENCY_KEY, in=ParameterIn.HEADER, description="Необязательный ключ 1–128 символов [A-Za-z0-9._:-]. Повтор с тем же телом возвращает прежний результат201; другое тело —409.")
+    public EnergyMeasurementResponse create(@Valid @RequestBody EnergyMeasurementRequest request,
+            @Parameter(hidden=true) @AuthenticationPrincipal Jwt jwt, @Parameter(hidden=true) HttpServletRequest servlet) {
+        return measurementService.create(request, jwt.getSubject(), key(servlet));
     }
 
     @PostMapping(Constants.Api.BULK)
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Импортировать пакет измерений", description = "Атомарная загрузка от 1 до 1000 измерений. Роли: ADMIN, STORAGE_ADMIN.")
-    public MeasurementBulkResponse createBulk(@Valid @RequestBody MeasurementBulkRequest request) {
-        return measurementService.createBulk(request);
+    @Parameter(name=Constants.Api.IDEMPOTENCY_KEY, in=ParameterIn.HEADER, description="Ключ атомарного пакета 1–128 символов [A-Za-z0-9._:-]. Повтор201 без новых записей; конфликт тела409.")
+    public MeasurementBulkResponse createBulk(@Valid @RequestBody MeasurementBulkRequest request,
+            @Parameter(hidden=true) @AuthenticationPrincipal Jwt jwt, @Parameter(hidden=true) HttpServletRequest servlet) {
+        return measurementService.createBulk(request, jwt.getSubject(), key(servlet));
+    }
+    private String key(HttpServletRequest request) {
+        var values = java.util.Collections.list(request.getHeaders(Constants.Api.IDEMPOTENCY_KEY));
+        if (values.size()>1) throw new InvalidRequestException("Multiple Idempotency-Key headers");
+        return values.isEmpty() ? null : values.get(0);
     }
 }
