@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MockMvc;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -19,6 +20,10 @@ class AuthOpenApiTest extends AbstractAuthOpenApiTest {
     void documentsActualOperationsSchemasAndSecurityWithoutOpeningBusinessApi() throws Exception {
         var result = mvc.perform(get("/v3/api-docs")).andExpect(status().isOk()).andReturn();
         JsonNode api = json.readTree(result.getResponse().getContentAsByteArray());
+        assertThatCode(() -> io.swagger.v3.core.util.Json31.mapper().readValue(
+                result.getResponse().getContentAsByteArray(), io.swagger.v3.oas.models.OpenAPI.class))
+                .as("Опубликованную спецификацию должен читать OpenAPI-клиент")
+                .doesNotThrowAnyException();
         assertThat(api.at("/info/title").asText()).isEqualTo("Auth Service API");
         assertThat(api.at("/components/securitySchemes/bearerAuth/scheme").asText()).isEqualTo("bearer");
         int operations = 0;
@@ -49,8 +54,15 @@ class AuthOpenApiTest extends AbstractAuthOpenApiTest {
 
     @Test
     void servesYamlAndSwaggerHtmlAndAssetsAnonymously() throws Exception {
-        mvc.perform(get("/v3/api-docs.yaml")).andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Auth Service API")));
+        var yaml = mvc.perform(get("/v3/api-docs.yaml")).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Auth Service API")))
+                .andReturn().getResponse().getContentAsByteArray();
+        var document = mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        var yamlTree = io.swagger.v3.core.util.Yaml31.mapper().readTree(yaml);
+        var jsonTree = json.readTree(document);
+        assertThat(yamlTree.path("paths")).isEqualTo(jsonTree.path("paths"));
+        assertThat(yamlTree.path("components")).isEqualTo(jsonTree.path("components"));
         mvc.perform(get("/swagger-ui.html")).andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/swagger-ui/index.html"));
         mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk())
