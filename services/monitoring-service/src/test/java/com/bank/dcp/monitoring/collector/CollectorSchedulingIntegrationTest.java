@@ -18,7 +18,7 @@ import org.testcontainers.junit.jupiter.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-@SpringBootTest(properties={"spring.liquibase.change-log=classpath:collector/changelog.yaml", "monitoring.collector.scheduling.enabled=false"})
+@SpringBootTest(properties="monitoring.collector.scheduling.enabled=false")
 @Testcontainers
 class CollectorSchedulingIntegrationTest {
     @Container static PostgreSQLContainer<?> db = new PostgreSQLContainer<>("postgres:17-alpine");

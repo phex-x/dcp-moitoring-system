@@ -24,7 +24,7 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(properties="spring.liquibase.change-log=classpath:measurement/changelog.yaml")
+@SpringBootTest
 @AutoConfigureMockMvc
 @Testcontainers
 class MeasurementCompletionTest {
@@ -102,4 +102,35 @@ class MeasurementCompletionTest {
   mvc.perform(post("/api/v1/measurements").header("Authorization","Bearer ADMIN").header("Idempotency-Key","http").contentType("application/json").content(body)).andExpect(status().isCreated()).andExpect(content().json(first));
   mvc.perform(get("/api/v1/measurements/aggregate").header("Authorization","Bearer DATA_STEWARD")).andExpect(status().isOk()).andExpect(jsonPath("$.count").value(1));
  }
+ @Test void malformedHttpFiltersAndBodiesReturnTheDocumentedValidationCode() throws Exception {
+  for (var entry : Map.of("from", "invalid", "serverId", "invalid", "qualityStatus", "UNKNOWN", "minPower", "-1").entrySet()) {
+   mvc.perform(get("/api/v1/measurements/aggregate").header("Authorization", "Bearer ADMIN")
+     .param(entry.getKey(), entry.getValue()))
+     .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+  }
+  mvc.perform(get("/api/v1/measurements/aggregate").header("Authorization", "Bearer ADMIN")
+    .param("from", "2026-01-02T00:00:00Z").param("to", "2026-01-01T00:00:00Z"))
+    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+  mvc.perform(post("/api/v1/measurements").header("Authorization", "Bearer ADMIN")
+    .header("Idempotency-Key", "malformed").contentType("application/json").content("{"))
+    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+  assertThat(jdbc.queryForObject("select count(*) from measurement_import_keys", Long.class)).isZero();
+ }
+ @Test void aggregateRoundsRowAverageAndIncludesAllQualitiesUnlessFiltered() {
+  service.create(request("1"));service.create(request("1"));var last=service.create(request("2"));
+  jdbc.update("update energy_measurements set quality_status='INVALID' where id=?", last.id());
+  var all=service.aggregate(new MeasurementFilter(null,null,null,null,null,null,null,null,null));
+  assertThat(all.count()).isEqualTo(3);assertThat(all.averagePowerW()).isEqualByComparingTo("1.333333");
+  assertThat(all.minPowerW()).isEqualByComparingTo("1");assertThat(all.maxPowerW()).isEqualByComparingTo("2");
+  var valid=service.aggregate(new MeasurementFilter(null,null,null,null,null,null,null,null,MeasurementQualityStatus.VALID));
+  assertThat(valid.count()).isEqualTo(2);assertThat(valid.averagePowerW()).isEqualByComparingTo("1.000000");
+ }
+ @Test void replayIsStoredIndependentlyOfChangedLinksAndCommitsNoPlaceholder() {
+  var body=request("5");var first=service.create(body,"historical","stable");
+  assertThat(jdbc.queryForObject("select count(*) from measurement_import_keys where response_json is null",Long.class)).isZero();
+  jdbc.execute("TRUNCATE data_centers CASCADE");
+  assertThat(service.create(body,"historical","stable")).isEqualTo(first);
+  assertThat(count()).isZero();
+ }
+
 }
