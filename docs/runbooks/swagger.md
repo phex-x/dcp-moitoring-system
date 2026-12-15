@@ -1,0 +1,55 @@
+# Swagger / OpenAPI
+
+Документация генерируется из контроллеров и DTO через springdoc. Изменения API отражаются в ней при запуске сервиса. Подключены Swagger UI, описания операций и схем на русском, параметры запросов, статусы ответов и Bearer JWT.
+
+## Адреса
+
+| Сервис | Swagger UI | OpenAPI JSON | OpenAPI YAML |
+| --- | --- | --- | --- |
+| Gateway | http://localhost:8080/swagger-ui.html | http://localhost:8080/v3/api-docs | http://localhost:8080/v3/api-docs.yaml |
+| Auth | http://localhost:8081/swagger-ui.html | http://localhost:8081/v3/api-docs | http://localhost:8081/v3/api-docs.yaml |
+| Monitoring | http://localhost:8082/swagger-ui.html | http://localhost:8082/v3/api-docs | http://localhost:8082/v3/api-docs.yaml |
+| Ecology | http://localhost:8083/swagger-ui.html | http://localhost:8083/v3/api-docs | http://localhost:8083/v3/api-docs.yaml |
+
+Порты приведены для конфигурации по умолчанию. При изменении `SERVER_PORT` используйте порт соответствующего процесса.
+
+## Запуск
+
+Для Auth, Monitoring и Gateway выполните [инструкцию локального запуска](auth-monitoring-local.md): поднимите инфраструктуру, создайте RSA-ключи и задайте переменные окружения. Swagger не отменяет требования приложений к ключам, БД и Redis.
+
+В отдельном терминале запустите каркас Ecology на Java 21:
+
+```sh
+mvn -pl services/ecology-service spring-boot:run
+```
+
+Ecology пока не содержит бизнес API: его спецификация имеет пустой список операций. Неиспользуемая JDBC/JPA auto-configuration отключена, поэтому для текущего каркаса БД не требуется. Gateway также не содержит собственных бизнес-контроллеров; для вызовов выберите спецификацию Auth или Monitoring.
+
+## Вызовы через Gateway
+
+Откройте Swagger UI Gateway и в списке спецификаций выберите `auth-service` или `monitoring-service`. Gateway получает их JSON через собственные адреса:
+
+| Путь на Gateway | Сервис назначения | Переменная адреса |
+| --- | --- | --- |
+| `/v3/api-docs/auth-service` | Auth, по умолчанию `http://localhost:8081` | `AUTH_SERVICE_URI` |
+| `/v3/api-docs/monitoring-service` | Monitoring, по умолчанию `http://localhost:8082` | `MONITORING_SERVICE_URI` |
+| `/v3/api-docs/ecology-service` | Ecology, по умолчанию `http://localhost:8083` | `ECOLOGY_SERVICE_URI` |
+
+`Try it out` в этом UI отправляет запросы через Gateway на исходный `/api/v1/...`. На прямом UI сервиса запросы идут в этот сервис. Если выбранный backend не запущен или его документация выключена, Gateway не сможет загрузить его спецификацию; остальные спецификации доступны независимо.
+
+## Авторизация
+
+1. В спецификации Auth выполните `POST /api/v1/auth/login` с существующей учётной записью. При необходимости сначала зарегистрируйтесь через `POST /api/v1/auth/register`.
+2. Скопируйте `accessToken` из ответа login.
+3. Нажмите **Authorize** в выбранной спецификации и вставьте токен без префикса `Bearer`.
+4. Выполните защищённый запрос. Для переключения на другую спецификацию повторите Authorize в ней.
+
+Регистрация сама по себе не выдаёт роли для чтения Monitoring. Роли выдаёт ADMIN, как описано в инструкции локального запуска. Отсутствие токена даёт `401`, недостаточная роль — `403`. Публичные register/login/refresh не требуют JWT. Refresh token передаётся только в предусмотренном для него теле запроса.
+
+## Отключение
+
+Задайте `API_DOCS_ENABLED=false` в окружении каждого нужного процесса и перезапустите его. Параметр отключает UI, JSON и YAML; на Gateway также отключает proxy спецификаций, даже если на backend документация включена. При включённой документации её GET-адреса доступны без токена, бизнес API сохраняет действующий RBAC.
+
+## Проверки
+
+На Java 21 выполните `mvn -B -ntp clean verify`. Для интеграционных тестов Auth и Monitoring нужен Docker. HTTP-тесты проверяют генерируемые спецификации и ресурсы UI, JWT-правила, отключение документации и proxy на Gateway. Отчёты находятся в `*/target/surefire-reports/`.

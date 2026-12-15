@@ -22,3 +22,7 @@ React-клиент ещё не создан. Kafka доступна в Compose; 
 На Java 21 запустите проверки командой `mvn -B -ntp clean verify`. Для интеграционных тестов Auth и Monitoring нужен работающий Docker с доступом к PostgreSQL- и Redis-образам; реальные БД разработки не используются. Результаты и пропуски тестов доступны в `*/target/surefire-reports/`.
 
 Health: `/actuator/health`. Контракты: [Auth/RBAC](docs/specs/auth-rbac.md), [завершение и интеграция](docs/specs/auth-rbac-completion.md), [Monitoring](services/monitoring-service/README.md), [dashboard API](docs/api/monitoring-dashboard.md).
+
+## Swagger / OpenAPI
+
+Каждый сервис публикует Swagger UI на `/swagger-ui.html`, OpenAPI JSON на `/v3/api-docs` и YAML на `/v3/api-docs.yaml`. На Gateway доступен выбор документации всех сервисов. Адреса, запуск, авторизация и отключение описаны в [инструкции Swagger](docs/runbooks/swagger.md).
