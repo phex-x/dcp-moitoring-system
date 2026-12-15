@@ -46,10 +46,13 @@ Liquibase changelog расположен в `src/main/resources/db/changelog/db.
 - `GET /api/v1/measurements` — постраничный список и фильтры `from`, `to`, `dataCenterId`, `rackId`, `serverId`, `sourceId`, `minPower`, `maxPower`, `qualityStatus`.
 - `GET /api/v1/measurements/{id}` — измерение по UUID.
 - `GET /api/v1/measurements/series` — хронологическая страница точек для графиков с теми же фильтрами.
+- `GET /api/v1/measurements/aggregate` — количество, MIN/MAX/AVG мощности и сумма энергии по тем же фильтрам, без пагинации.
 - `POST /api/v1/measurements` — импорт одного измерения.
 - `POST /api/v1/measurements/bulk` — атомарный пакетный импорт до 1000 измерений.
 
 Списки принимают `page`, `size`, `sort`; размер страницы ограничен 100. Пакет отклоняется целиком при невалидном DTO или отсутствующем сервере/источнике. Временные границы и диапазон мощности проверяются до запроса.
+
+Одиночный и bulk-импорт поддерживают необязательный `Idempotency-Key`: повтор успешной операции возвращает прежний результат без новых измерений; смена тела под тем же ключом даёт409. Автоматический сбор SIMULATOR включается через `MONITORING_COLLECTOR_SCHEDULING_ENABLED=true`. [Подробности настроек, гарантий и агрегатов](../../docs/runbooks/monitoring-completion.md).
 
 
 Статусы и переходы задокументированы в [`docs/architecture/monitoring-statuses.md`](../../docs/architecture/monitoring-statuses.md).

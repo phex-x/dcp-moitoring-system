@@ -39,3 +39,10 @@ springdoc:
     operations-sorter: alpha
     tags-sorter: alpha
   override-with-generic-response: false
+
+monitoring:
+  collector:
+    scheduling:
+      enabled: ${MONITORING_COLLECTOR_SCHEDULING_ENABLED:false}
+      fixed-delay-ms: ${MONITORING_COLLECTOR_FIXED_DELAY_MS:1000}
+      batch-size: ${MONITORING_COLLECTOR_BATCH_SIZE:100}

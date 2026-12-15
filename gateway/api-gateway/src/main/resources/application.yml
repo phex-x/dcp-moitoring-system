@@ -23,7 +23,7 @@ spring:
               '[/**]':
                 allowed-origins: ${FRONTEND_ORIGIN:http://localhost:5173}
                 allowed-methods: GET,POST,PUT,PATCH,DELETE,OPTIONS
-                allowed-headers: Authorization,Content-Type,X-Request-Id
+                allowed-headers: Authorization,Content-Type,X-Request-Id,Idempotency-Key
                 allow-credentials: true
           httpclient:
             connect-timeout: ${GATEWAY_CONNECT_TIMEOUT_MS:3000}
