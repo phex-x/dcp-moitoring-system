@@ -19,7 +19,7 @@ ASSUMPTION: документация включена по умолчанию д
 | Запрос | Результат при включённой документации |
 |---|---|
 | `GET /swagger-ui.html` | Перенаправление на Swagger UI |
-| `GET /swagger-ui/index.html` и ресурсы `/swagger-ui/**` | HTML/JS/CSS Swagger UI |
+| `GET /swagger-ui/index.html` и ресурсы `/swagger-ui/**` (MVC); `/webjars/swagger-ui/index.html` и `/webjars/swagger-ui/**` (WebFlux) | HTML/JS/CSS Swagger UI по фактическому перенаправлению |
 | `GET /v3/api-docs` | `200 application/json`, OpenAPI с `info`, `paths`, `components` |
 | `GET /v3/api-docs.yaml` | `200`, то же описание в YAML |
 | `GET /v3/api-docs/swagger-config` | `200 application/json`, конфигурация Swagger UI |
