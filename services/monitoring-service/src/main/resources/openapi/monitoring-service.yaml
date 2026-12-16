@@ -1,0 +1,3182 @@
+# Контракт поддерживается вручную. Изменяйте вместе с HTTP API; сборка его не перезаписывает.
+openapi: 3.0.3
+info:
+  title: Monitoring Service API
+  description: Инфраструктура ЦОД, источники, сбор и импорт измерений, панель мониторинга. Требуется access token RS256 JWT
+    от auth-service. Роли указаны у операций.
+  version: v1
+servers:
+- url: /
+security:
+- bearerAuth: []
+paths:
+  /api/v1/sources:
+    get:
+      tags:
+      - Источники измерений
+      summary: Получить список источников измерений
+      description: 'Постраничный список. page начинается с 0; size по умолчанию 20, максимум 100. Роли: ADMIN, STORAGE_ADMIN,
+        AUDITOR.'
+      operationId: getSources
+      parameters:
+      - name: page
+        in: query
+        description: Номер страницы, начиная с 0
+        required: false
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+      - name: size
+        in: query
+        description: 'Размер страницы: от 1 до 100'
+        required: false
+        schema:
+          type: integer
+          default: 20
+          maximum: 100
+          minimum: 1
+      - name: sort
+        in: query
+        description: 'Поле,asc|desc. Поля: name,type,status,pollIntervalSec. По умолчанию name,asc.'
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageMeasurementSourceResponse'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, параметры, период или сортировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+    post:
+      tags:
+      - Источники измерений
+      summary: Создать источник измерений
+      description: 'Роли: ADMIN, STORAGE_ADMIN.'
+      operationId: postSources
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MeasurementSourceRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeasurementSourceResponse'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, параметры, период или сортировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '404':
+          description: NOT_FOUND — ресурс или связанная запись не найдены
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '409':
+          description: RESOURCE_CONFLICT — конфликт данных, повтор ключа с другим телом или источник уже синхронизируется
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+  /api/v1/sources/{id}/test:
+    post:
+      tags:
+      - Источники измерений
+      summary: Проверить доступность источника
+      description: 'Проверка SIMULATOR-источника: available=true, если статус не INACTIVE; для прочих типов available=false.
+        Обновляет время и результат проверки. Роли: ADMIN, STORAGE_ADMIN.'
+      operationId: postSourcesIdTest
+      parameters:
+      - name: id
+        in: path
+        description: UUID ресурса
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SourceAvailabilityResponse'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, параметры, период или сортировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '404':
+          description: NOT_FOUND — ресурс или связанная запись не найдены
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+  /api/v1/sources/{id}/sync:
+    post:
+      tags:
+      - Источники измерений
+      summary: Собрать измерения из источника
+      description: 'Синхронный запуск сбора для ACTIVE-источника. Без тела или samplesPerServer используется 1 точка на сервер.
+        Ответ 200 содержит завершённый job: SUCCEEDED или FAILED; ошибка коллектора фиксируется в job и переводит источник
+        в UNAVAILABLE. Параллельный запуск — 409, неактивный источник — 422. Роли: ADMIN, STORAGE_ADMIN.'
+      operationId: postSourcesIdSync
+      parameters:
+      - name: id
+        in: path
+        description: UUID ресурса
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectorSyncRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectorJobResponse'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, параметры, период или сортировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '404':
+          description: NOT_FOUND — ресурс или связанная запись не найдены
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '409':
+          description: RESOURCE_CONFLICT — конфликт данных, повтор ключа с другим телом или источник уже синхронизируется
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '422':
+          description: BUSINESS_RULE_VIOLATION — недопустимое состояние или переход статуса
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+  /api/v1/servers:
+    get:
+      tags:
+      - Серверы
+      summary: Получить список серверов
+      description: 'Постраничный список. page начинается с 0; size по умолчанию 20, максимум 100. Роли: ADMIN, STORAGE_ADMIN,
+        AUDITOR.'
+      operationId: getServers
+      parameters:
+      - name: page
+        in: query
+        description: Номер страницы, начиная с 0
+        required: false
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+      - name: size
+        in: query
+        description: 'Размер страницы: от 1 до 100'
+        required: false
+        schema:
+          type: integer
+          default: 20
+          maximum: 100
+          minimum: 1
+      - name: sort
+        in: query
+        description: 'Поле,asc|desc. Поля: hostname,assetTag,status,installedAt,createdAt. По умолчанию hostname,asc.'
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageServerResponse'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, параметры, период или сортировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+    post:
+      tags:
+      - Серверы
+      summary: Создать сервер
+      description: 'Роли: ADMIN, STORAGE_ADMIN.'
+      operationId: postServers
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServerRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerResponse'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, параметры, период или сортировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '404':
+          description: NOT_FOUND — ресурс или связанная запись не найдены
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '409':
+          description: RESOURCE_CONFLICT — конфликт данных, повтор ключа с другим телом или источник уже синхронизируется
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+  /api/v1/racks:
+    get:
+      tags:
+      - Стойки
+      summary: Получить список стоек
+      description: 'Постраничный список. page начинается с 0; size по умолчанию 20, максимум 100. Роли: ADMIN, STORAGE_ADMIN,
+        AUDITOR.'
+      operationId: getRacks
+      parameters:
+      - name: page
+        in: query
+        description: Номер страницы, начиная с 0
+        required: false
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+      - name: size
+        in: query
+        description: 'Размер страницы: от 1 до 100'
+        required: false
+        schema:
+          type: integer
+          default: 20
+          maximum: 100
+          minimum: 1
+      - name: sort
+        in: query
+        description: 'Поле,asc|desc. Поля: code,name,status,createdAt. По умолчанию code,asc.'
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageRackResponse'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, параметры, период или сортировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+    post:
+      tags:
+      - Стойки
+      summary: Создать стойку
+      description: 'Роли: ADMIN, STORAGE_ADMIN.'
+      operationId: postRacks
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RackRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RackResponse'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, параметры, период или сортировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '404':
+          description: NOT_FOUND — ресурс или связанная запись не найдены
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '409':
+          description: RESOURCE_CONFLICT — конфликт данных, повтор ключа с другим телом или источник уже синхронизируется
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+  /api/v1/measurements:
+    get:
+      tags:
+      - Измерения
+      summary: Получить список измерений
+      description: 'Постраничный список. page начинается с 0; size по умолчанию 50, максимум 100. Роли: ADMIN, STORAGE_ADMIN,
+        AUDITOR, DATA_STEWARD.'
+      operationId: getMeasurements
+      parameters:
+      - name: from
+        in: query
+        description: Начало периода, ISO-8601 UTC
+        required: false
+        schema:
+          type: string
+          format: date-time
+          description: Начало периода, ISO-8601 UTC
+      - name: to
+        in: query
+        description: Конец периода, ISO-8601 UTC; не раньше from
+        required: false
+        schema:
+          type: string
+          format: date-time
+          description: Конец периода, ISO-8601 UTC; не раньше from
+      - name: dataCenterId
+        in: query
+        description: UUID ресурса
+        required: false
+        schema:
+          type: string
+          format: uuid
+          description: UUID ЦОД
+      - name: rackId
+        in: query
+        description: UUID ресурса
+        required: false
+        schema:
+          type: string
+          format: uuid
+          description: UUID стойки
+      - name: serverId
+        in: query
+        description: UUID ресурса
+        required: false
+        schema:
+          type: string
+          format: uuid
+          description: UUID сервера
+          example: b080771a-3bd8-4fdc-90b0-d65dbb9722a8
+        example: b080771a-3bd8-4fdc-90b0-d65dbb9722a8
+      - name: sourceId
+        in: query
+        description: UUID ресурса
+        required: false
+        schema:
+          type: string
+          format: uuid
+          description: UUID источника измерений
+      - name: minPower
+        in: query
+        description: Нижняя граница мощности, W
+        required: false
+        schema:
+          type: number
+          description: Нижняя граница мощности, W
+          minimum: 0.0
+      - name: maxPower
+        in: query
+        description: Верхняя граница мощности, W; не меньше minPower
+        required: false
+        schema:
+          type: number
+          description: Верхняя граница мощности, W; не меньше minPower
+          minimum: 0.0
+      - name: qualityStatus
+        in: query
+        description: Статус качества измерения
+        required: false
+        schema:
+          type: string
+          description: Статус качества измерения
+          enum:
+          - VALID
+          - WARNING
+          - INVALID
+      - name: page
+        in: query
+        description: Номер страницы, начиная с 0
+        required: false
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+      - name: size
+        in: query
+        description: 'Размер страницы: от 1 до 100'
+        required: false
+        schema:
+          type: integer
+          default: 50
+          maximum: 100
+          minimum: 1
+      - name: sort
+        in: query
+        description: 'Поле,asc|desc. Поля: measuredAt,powerW,energyIntervalKwh,cpuLoadPct,qualityStatus,createdAt. По умолчанию
+          measuredAt,asc.'
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageEnergyMeasurementResponse'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, параметры, период или сортировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+    post:
+      tags:
+      - Измерения
+      summary: Создать измерение
+      description: 'Роли: ADMIN, STORAGE_ADMIN.'
+      operationId: postMeasurements
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        description: Необязательный ключ идемпотентности. Повтор с тем же телом и субъектом JWT возвращает прежний результат
+          (201), без новых записей. Другое тело — 409. Несколько заголовков или неверный формат — 400.
+        required: false
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9._:-]{1,128}$
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnergyMeasurementRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnergyMeasurementResponse'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, параметры, период или сортировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '404':
+          description: NOT_FOUND — ресурс или связанная запись не найдены
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '409':
+          description: RESOURCE_CONFLICT — конфликт данных, повтор ключа с другим телом или источник уже синхронизируется
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+  /api/v1/measurements/bulk:
+    post:
+      tags:
+      - Измерения
+      summary: Импортировать пакет измерений
+      description: 'Атомарная загрузка от 1 до 1000 измерений. Роли: ADMIN, STORAGE_ADMIN.'
+      operationId: postMeasurementsBulk
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        description: Необязательный ключ идемпотентности. Повтор с тем же телом и субъектом JWT возвращает прежний результат
+          (201), без новых записей. Другое тело — 409. Несколько заголовков или неверный формат — 400.
+        required: false
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9._:-]{1,128}$
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MeasurementBulkRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeasurementBulkResponse'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, параметры, период или сортировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '404':
+          description: NOT_FOUND — ресурс или связанная запись не найдены
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '409':
+          description: RESOURCE_CONFLICT — конфликт данных, повтор ключа с другим телом или источник уже синхронизируется
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+  /api/v1/data-centers:
+    get:
+      tags:
+      - Центры обработки данных
+      summary: Получить список центров обработки данных
+      description: 'Постраничный список. page начинается с 0; size по умолчанию 20, максимум 100. Роли: ADMIN, STORAGE_ADMIN,
+        AUDITOR.'
+      operationId: getDataCenters
+      parameters:
+      - name: page
+        in: query
+        description: Номер страницы, начиная с 0
+        required: false
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+      - name: size
+        in: query
+        description: 'Размер страницы: от 1 до 100'
+        required: false
+        schema:
+          type: integer
+          default: 20
+          maximum: 100
+          minimum: 1
+      - name: sort
+        in: query
+        description: 'Поле,asc|desc. Поля: code,name,location,status,createdAt. По умолчанию name,asc.'
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageDataCenterResponse'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, параметры, период или сортировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+    post:
+      tags:
+      - Центры обработки данных
+      summary: Создать ЦОД
+      description: 'Роли: ADMIN, STORAGE_ADMIN.'
+      operationId: postDataCenters
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DataCenterRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataCenterResponse'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, параметры, период или сортировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '409':
+          description: RESOURCE_CONFLICT — конфликт данных, повтор ключа с другим телом или источник уже синхронизируется
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+  /api/v1/sources/{id}:
+    get:
+      tags:
+      - Источники измерений
+      summary: Получить источник измерений по UUID
+      description: 'Роли: ADMIN, STORAGE_ADMIN, AUDITOR.'
+      operationId: getSourcesId
+      parameters:
+      - name: id
+        in: path
+        description: UUID ресурса
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeasurementSourceResponse'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, параметры, период или сортировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '404':
+          description: NOT_FOUND — ресурс или связанная запись не найдены
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+    delete:
+      tags:
+      - Источники измерений
+      summary: Деактивировать источник измерений
+      description: 'Логическая деактивация; запись сохраняется. Роли: ADMIN, STORAGE_ADMIN.'
+      operationId: deleteSourcesId
+      parameters:
+      - name: id
+        in: path
+        description: UUID ресурса
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: No Content
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, параметры, период или сортировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '404':
+          description: NOT_FOUND — ресурс или связанная запись не найдены
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '422':
+          description: BUSINESS_RULE_VIOLATION — недопустимое состояние или переход статуса
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+    patch:
+      tags:
+      - Источники измерений
+      summary: Частично обновить источник измерений
+      description: 'Поля со значением null пропускаются. Роли: ADMIN, STORAGE_ADMIN. Из INACTIVE разрешён переход только в
+        ACTIVE или INACTIVE; остальные статусы переходят в любой статус источника.'
+      operationId: patchSourcesId
+      parameters:
+      - name: id
+        in: path
+        description: UUID ресурса
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MeasurementSourcePatchRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeasurementSourceResponse'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, параметры, период или сортировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '404':
+          description: NOT_FOUND — ресурс или связанная запись не найдены
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '409':
+          description: RESOURCE_CONFLICT — конфликт данных, повтор ключа с другим телом или источник уже синхронизируется
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '422':
+          description: BUSINESS_RULE_VIOLATION — недопустимое состояние или переход статуса
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+  /api/v1/servers/{id}:
+    get:
+      tags:
+      - Серверы
+      summary: Получить сервер по UUID
+      description: 'Роли: ADMIN, STORAGE_ADMIN, AUDITOR.'
+      operationId: getServersId
+      parameters:
+      - name: id
+        in: path
+        description: UUID ресурса
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerResponse'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, параметры, период или сортировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '404':
+          description: NOT_FOUND — ресурс или связанная запись не найдены
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+    delete:
+      tags:
+      - Серверы
+      summary: Деактивировать сервер
+      description: 'Логическая деактивация; запись сохраняется. Роли: ADMIN, STORAGE_ADMIN.'
+      operationId: deleteServersId
+      parameters:
+      - name: id
+        in: path
+        description: UUID ресурса
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: No Content
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, параметры, период или сортировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '404':
+          description: NOT_FOUND — ресурс или связанная запись не найдены
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '422':
+          description: BUSINESS_RULE_VIOLATION — недопустимое состояние или переход статуса
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+    patch:
+      tags:
+      - Серверы
+      summary: Частично обновить сервер
+      description: 'Поля со значением null пропускаются. Роли: ADMIN, STORAGE_ADMIN. DECOMMISSIONED — конечный статус; INACTIVE
+        не переходит напрямую в MAINTENANCE. Недопустимый переход — 422.'
+      operationId: patchServersId
+      parameters:
+      - name: id
+        in: path
+        description: UUID ресурса
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServerPatchRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerResponse'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, параметры, период или сортировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '404':
+          description: NOT_FOUND — ресурс или связанная запись не найдены
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '409':
+          description: RESOURCE_CONFLICT — конфликт данных, повтор ключа с другим телом или источник уже синхронизируется
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '422':
+          description: BUSINESS_RULE_VIOLATION — недопустимое состояние или переход статуса
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+  /api/v1/racks/{id}:
+    get:
+      tags:
+      - Стойки
+      summary: Получить стойку по UUID
+      description: 'Роли: ADMIN, STORAGE_ADMIN, AUDITOR.'
+      operationId: getRacksId
+      parameters:
+      - name: id
+        in: path
+        description: UUID ресурса
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RackResponse'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, параметры, период или сортировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '404':
+          description: NOT_FOUND — ресурс или связанная запись не найдены
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+    delete:
+      tags:
+      - Стойки
+      summary: Деактивировать стойку
+      description: 'Логическая деактивация; запись сохраняется. Роли: ADMIN, STORAGE_ADMIN.'
+      operationId: deleteRacksId
+      parameters:
+      - name: id
+        in: path
+        description: UUID ресурса
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: No Content
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, параметры, период или сортировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '404':
+          description: NOT_FOUND — ресурс или связанная запись не найдены
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '422':
+          description: BUSINESS_RULE_VIOLATION — недопустимое состояние или переход статуса
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+    patch:
+      tags:
+      - Стойки
+      summary: Частично обновить стойку
+      description: 'Поля со значением null пропускаются. Роли: ADMIN, STORAGE_ADMIN. DECOMMISSIONED — конечный статус; INACTIVE
+        не переходит напрямую в MAINTENANCE. Недопустимый переход — 422.'
+      operationId: patchRacksId
+      parameters:
+      - name: id
+        in: path
+        description: UUID ресурса
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RackPatchRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RackResponse'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, параметры, период или сортировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '404':
+          description: NOT_FOUND — ресурс или связанная запись не найдены
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '409':
+          description: RESOURCE_CONFLICT — конфликт данных, повтор ключа с другим телом или источник уже синхронизируется
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '422':
+          description: BUSINESS_RULE_VIOLATION — недопустимое состояние или переход статуса
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+  /api/v1/data-centers/{id}:
+    get:
+      tags:
+      - Центры обработки данных
+      summary: Получить ЦОД по UUID
+      description: 'Роли: ADMIN, STORAGE_ADMIN, AUDITOR.'
+      operationId: getDataCentersId
+      parameters:
+      - name: id
+        in: path
+        description: UUID ресурса
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataCenterResponse'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, параметры, период или сортировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '404':
+          description: NOT_FOUND — ресурс или связанная запись не найдены
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+    delete:
+      tags:
+      - Центры обработки данных
+      summary: Деактивировать ЦОД
+      description: 'Логическая деактивация; запись сохраняется. Роли: ADMIN, STORAGE_ADMIN.'
+      operationId: deleteDataCentersId
+      parameters:
+      - name: id
+        in: path
+        description: UUID ресурса
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: No Content
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, параметры, период или сортировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '404':
+          description: NOT_FOUND — ресурс или связанная запись не найдены
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '422':
+          description: BUSINESS_RULE_VIOLATION — недопустимое состояние или переход статуса
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+    patch:
+      tags:
+      - Центры обработки данных
+      summary: Частично обновить ЦОД
+      description: 'Поля со значением null пропускаются. Роли: ADMIN, STORAGE_ADMIN. DECOMMISSIONED — конечный статус; INACTIVE
+        не переходит напрямую в MAINTENANCE. Недопустимый переход — 422.'
+      operationId: patchDataCentersId
+      parameters:
+      - name: id
+        in: path
+        description: UUID ресурса
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DataCenterPatchRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataCenterResponse'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, параметры, период или сортировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '404':
+          description: NOT_FOUND — ресурс или связанная запись не найдены
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '409':
+          description: RESOURCE_CONFLICT — конфликт данных, повтор ключа с другим телом или источник уже синхронизируется
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '422':
+          description: BUSINESS_RULE_VIOLATION — недопустимое состояние или переход статуса
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+  /api/v1/measurements/{id}:
+    get:
+      tags:
+      - Измерения
+      summary: Получить измерение по UUID
+      description: 'Роли: ADMIN, STORAGE_ADMIN, AUDITOR, DATA_STEWARD.'
+      operationId: getMeasurementsId
+      parameters:
+      - name: id
+        in: path
+        description: UUID ресурса
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnergyMeasurementResponse'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, параметры, период или сортировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '404':
+          description: NOT_FOUND — ресурс или связанная запись не найдены
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+  /api/v1/measurements/series:
+    get:
+      tags:
+      - Измерения
+      summary: Получить временной ряд измерений
+      description: 'Исходные точки без агрегации, постранично. page начинается с 0; size по умолчанию 100, максимум 100. Роли:
+        ADMIN, STORAGE_ADMIN, AUDITOR, DATA_STEWARD.'
+      operationId: getMeasurementsSeries
+      parameters:
+      - name: from
+        in: query
+        description: Начало периода, ISO-8601 UTC
+        required: false
+        schema:
+          type: string
+          format: date-time
+          description: Начало периода, ISO-8601 UTC
+      - name: to
+        in: query
+        description: Конец периода, ISO-8601 UTC; не раньше from
+        required: false
+        schema:
+          type: string
+          format: date-time
+          description: Конец периода, ISO-8601 UTC; не раньше from
+      - name: dataCenterId
+        in: query
+        description: UUID ресурса
+        required: false
+        schema:
+          type: string
+          format: uuid
+          description: UUID ЦОД
+      - name: rackId
+        in: query
+        description: UUID ресурса
+        required: false
+        schema:
+          type: string
+          format: uuid
+          description: UUID стойки
+      - name: serverId
+        in: query
+        description: UUID ресурса
+        required: false
+        schema:
+          type: string
+          format: uuid
+          description: UUID сервера
+          example: b080771a-3bd8-4fdc-90b0-d65dbb9722a8
+        example: b080771a-3bd8-4fdc-90b0-d65dbb9722a8
+      - name: sourceId
+        in: query
+        description: UUID ресурса
+        required: false
+        schema:
+          type: string
+          format: uuid
+          description: UUID источника измерений
+      - name: minPower
+        in: query
+        description: Нижняя граница мощности, W
+        required: false
+        schema:
+          type: number
+          description: Нижняя граница мощности, W
+          minimum: 0.0
+      - name: maxPower
+        in: query
+        description: Верхняя граница мощности, W; не меньше minPower
+        required: false
+        schema:
+          type: number
+          description: Верхняя граница мощности, W; не меньше minPower
+          minimum: 0.0
+      - name: qualityStatus
+        in: query
+        description: Статус качества измерения
+        required: false
+        schema:
+          type: string
+          description: Статус качества измерения
+          enum:
+          - VALID
+          - WARNING
+          - INVALID
+      - name: page
+        in: query
+        description: Номер страницы, начиная с 0
+        required: false
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+      - name: size
+        in: query
+        description: 'Размер страницы: от 1 до 100'
+        required: false
+        schema:
+          type: integer
+          default: 100
+          maximum: 100
+          minimum: 1
+      - name: sort
+        in: query
+        description: 'Ряд всегда упорядочен по measuredAt,asc. Допустимые поля: measuredAt,powerW,energyIntervalKwh,cpuLoadPct,qualityStatus.'
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageMeasurementSeriesPointResponse'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, параметры, период или сортировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+  /api/v1/measurements/aggregate:
+    get:
+      tags:
+      - Измерения
+      summary: Получить агрегаты измерений
+      description: 'MIN/MAX/AVG мощности и сумма энергии по фильтрам, границы включительны. Все качества по умолчанию. Роли:
+        ADMIN, STORAGE_ADMIN, AUDITOR, DATA_STEWARD.'
+      operationId: getMeasurementsAggregate
+      parameters:
+      - name: from
+        in: query
+        description: Начало периода, ISO-8601 UTC
+        required: false
+        schema:
+          type: string
+          format: date-time
+          description: Начало периода, ISO-8601 UTC
+      - name: to
+        in: query
+        description: Конец периода, ISO-8601 UTC; не раньше from
+        required: false
+        schema:
+          type: string
+          format: date-time
+          description: Конец периода, ISO-8601 UTC; не раньше from
+      - name: dataCenterId
+        in: query
+        description: UUID ресурса
+        required: false
+        schema:
+          type: string
+          format: uuid
+          description: UUID ЦОД
+      - name: rackId
+        in: query
+        description: UUID ресурса
+        required: false
+        schema:
+          type: string
+          format: uuid
+          description: UUID стойки
+      - name: serverId
+        in: query
+        description: UUID ресурса
+        required: false
+        schema:
+          type: string
+          format: uuid
+          description: UUID сервера
+          example: b080771a-3bd8-4fdc-90b0-d65dbb9722a8
+        example: b080771a-3bd8-4fdc-90b0-d65dbb9722a8
+      - name: sourceId
+        in: query
+        description: UUID ресурса
+        required: false
+        schema:
+          type: string
+          format: uuid
+          description: UUID источника измерений
+      - name: minPower
+        in: query
+        description: Нижняя граница мощности, W
+        required: false
+        schema:
+          type: number
+          description: Нижняя граница мощности, W
+          minimum: 0.0
+      - name: maxPower
+        in: query
+        description: Верхняя граница мощности, W; не меньше minPower
+        required: false
+        schema:
+          type: number
+          description: Верхняя граница мощности, W; не меньше minPower
+          minimum: 0.0
+      - name: qualityStatus
+        in: query
+        description: Статус качества измерения
+        required: false
+        schema:
+          type: string
+          description: Статус качества измерения
+          enum:
+          - VALID
+          - WARNING
+          - INVALID
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeasurementAggregateResponse'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, параметры, период или сортировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+  /api/v1/dashboard/data-centers/{dataCenterId}/summary:
+    get:
+      tags:
+      - Панель мониторинга
+      summary: Получить сводку энергопотребления ЦОД
+      description: 'Период from..to в ISO-8601 UTC. facilityEnergyKwh — энергия всего ЦОД в kWh для расчёта PUE; без неё pueAvailable=false.
+        Роли: ADMIN, STORAGE_ADMIN, AUDITOR.'
+      operationId: getDashboardDataCentersDatacenteridSummary
+      parameters:
+      - name: dataCenterId
+        in: path
+        description: UUID ресурса
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: from
+        in: query
+        description: Начало периода, ISO-8601 UTC
+        required: true
+        schema:
+          type: string
+          format: date-time
+      - name: to
+        in: query
+        description: Конец периода, ISO-8601 UTC; не раньше from
+        required: true
+        schema:
+          type: string
+          format: date-time
+      - name: facilityEnergyKwh
+        in: query
+        description: Энергия всего ЦОД, kWh; используется для расчёта PUE
+        required: false
+        schema:
+          type: number
+          minimum: 0.0
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardSummaryResponse'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, параметры, период или сортировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '404':
+          description: NOT_FOUND — ресурс или связанная запись не найдены
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+  /api/v1/dashboard/data-centers/{dataCenterId}/server-status:
+    get:
+      tags:
+      - Панель мониторинга
+      summary: Получить количество серверов ЦОД по статусам
+      description: 'Роли: ADMIN, STORAGE_ADMIN, AUDITOR.'
+      operationId: getDashboardDataCentersDatacenteridServerStatus
+      parameters:
+      - name: dataCenterId
+        in: path
+        description: UUID ресурса
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardServerStatusResponse'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, параметры, период или сортировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '404':
+          description: NOT_FOUND — ресурс или связанная запись не найдены
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+  /api/v1/dashboard/data-centers/{dataCenterId}/power-energy-series:
+    get:
+      tags:
+      - Панель мониторинга
+      summary: Получить агрегированный ряд мощности и энергии ЦОД
+      description: 'Интервал HOUR или DAY, период from..to в ISO-8601 UTC. Мощность в W, энергия в kWh. Роли: ADMIN, STORAGE_ADMIN,
+        AUDITOR.'
+      operationId: getDashboardDataCentersDatacenteridPowerEnergySeries
+      parameters:
+      - name: dataCenterId
+        in: path
+        description: UUID ресурса
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: from
+        in: query
+        description: Начало периода, ISO-8601 UTC
+        required: true
+        schema:
+          type: string
+          format: date-time
+      - name: to
+        in: query
+        description: Конец периода, ISO-8601 UTC; не раньше from
+        required: true
+        schema:
+          type: string
+          format: date-time
+      - name: interval
+        in: query
+        description: 'Интервал агрегации: HOUR или DAY'
+        required: false
+        schema:
+          type: string
+          default: HOUR
+          enum:
+          - HOUR
+          - DAY
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DashboardSeriesPointResponse'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, параметры, период или сортировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+        '404':
+          description: NOT_FOUND — ресурс или связанная запись не найдены
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+  /api/v1/collector/jobs:
+    get:
+      tags:
+      - Задания сбора
+      summary: Получить список заданий сбора
+      description: 'Постраничный список. page начинается с 0; size по умолчанию 20, максимум 100. Роли: ADMIN, STORAGE_ADMIN,
+        AUDITOR.'
+      operationId: getCollectorJobs
+      parameters:
+      - name: sourceId
+        in: query
+        description: UUID ресурса
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: page
+        in: query
+        description: Номер страницы, начиная с 0
+        required: false
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+      - name: size
+        in: query
+        description: 'Размер страницы: от 1 до 100'
+        required: false
+        schema:
+          type: integer
+          default: 20
+          maximum: 100
+          minimum: 1
+      - name: sort
+        in: query
+        description: 'Поле,asc|desc. Поля: startedAt,finishedAt,status. По умолчанию startedAt,asc.'
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageCollectorJobResponse'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSecurityProblem'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, параметры, период или сортировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/MonitoringProblem'
+components:
+  schemas:
+    MonitoringProblem:
+      type: object
+      description: Ошибка приложения в формате ProblemDetail. При валидации fields содержит ошибки полей.
+      properties:
+        type:
+          type: string
+          example: about:blank
+        title:
+          type: string
+        status:
+          type: integer
+          format: int32
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string
+        fields:
+          type: object
+          additionalProperties: true
+          description: 'Ошибки полей: имя поля → сообщение'
+    MonitoringSecurityProblem:
+      type: object
+      description: Ошибка JWT/RBAC; поля detail и fields не используются.
+      properties:
+        type:
+          type: string
+          example: about:blank
+        title:
+          type: string
+        status:
+          type: integer
+          format: int32
+        code:
+          type: string
+        message:
+          type: string
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        details:
+          type: array
+          items:
+            type: object
+    MeasurementSourceRequest:
+      type: object
+      properties:
+        dataCenterId:
+          type: string
+          format: uuid
+          description: UUID ЦОД
+        name:
+          type: string
+          description: Название
+          maxLength: 150
+          minLength: 1
+        type:
+          type: string
+          description: Тип источника измерений
+          enum:
+          - SIMULATOR
+          - HTTP_API
+          - CSV
+          - POSTGRESQL
+        endpoint:
+          type: string
+          description: Адрес источника; для SIMULATOR необязателен
+          maxLength: 500
+          minLength: 0
+        status:
+          type: string
+          description: Статус записи
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - UNAVAILABLE
+        pollIntervalSec:
+          type: integer
+          format: int32
+          description: Интервал опроса, секунды
+          maximum: 86400
+          minimum: 1
+      required:
+      - dataCenterId
+      - name
+      - status
+      - type
+    MeasurementSourceResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID записи
+        dataCenterId:
+          type: string
+          format: uuid
+          description: UUID ЦОД
+        name:
+          type: string
+          description: Название
+        type:
+          type: string
+          description: Тип источника измерений
+          enum:
+          - SIMULATOR
+          - HTTP_API
+          - CSV
+          - POSTGRESQL
+        endpoint:
+          type: string
+          description: Адрес источника; для SIMULATOR необязателен
+        status:
+          type: string
+          description: Статус записи
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - UNAVAILABLE
+        pollIntervalSec:
+          type: integer
+          format: int32
+          description: Интервал опроса, секунды
+        lastSuccessAt:
+          type: string
+          format: date-time
+          description: Время последнего успешного сбора, ISO-8601 UTC
+        lastErrorAt:
+          type: string
+          format: date-time
+          description: Время последней ошибки, ISO-8601 UTC
+        lastError:
+          type: string
+          description: Сообщение последней ошибки
+    SourceAvailabilityResponse:
+      type: object
+      properties:
+        sourceId:
+          type: string
+          format: uuid
+          description: UUID источника измерений
+        available:
+          type: boolean
+          description: Доступен ли источник
+        message:
+          type: string
+          description: Результат проверки
+        checkedAt:
+          type: string
+          format: date-time
+          description: Время проверки, ISO-8601 UTC
+    CollectorSyncRequest:
+      type: object
+      properties:
+        samplesPerServer:
+          type: integer
+          format: int32
+          description: Количество измерений на сервер; от 1 до 100, по умолчанию 1
+          maximum: 100
+          minimum: 1
+          default: 1
+    CollectorJobResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID записи
+        sourceId:
+          type: string
+          format: uuid
+          description: UUID источника измерений
+        startedAt:
+          type: string
+          format: date-time
+          description: Время начала сбора, ISO-8601 UTC
+        finishedAt:
+          type: string
+          format: date-time
+          description: Время завершения сбора, ISO-8601 UTC
+        recordsReceived:
+          type: integer
+          format: int64
+          description: Число полученных записей
+        recordsSaved:
+          type: integer
+          format: int64
+          description: Число сохранённых записей
+        recordsRejected:
+          type: integer
+          format: int64
+          description: Число отклонённых записей
+        status:
+          type: string
+          description: Статус записи
+          enum:
+          - PENDING
+          - RUNNING
+          - SUCCEEDED
+          - PARTIAL_SUCCESS
+          - FAILED
+        errorMessage:
+          type: string
+          description: Описание ошибки сбора
+    ServerRequest:
+      type: object
+      properties:
+        rackId:
+          type: string
+          format: uuid
+          description: UUID стойки
+        hostname:
+          type: string
+          description: Имя хоста сервера
+          maxLength: 120
+          minLength: 1
+        assetTag:
+          type: string
+          description: Инвентарный номер
+          maxLength: 64
+          minLength: 1
+        vendor:
+          type: string
+          description: Производитель
+          maxLength: 100
+          minLength: 0
+        model:
+          type: string
+          description: Модель
+          maxLength: 100
+          minLength: 0
+        cpuCores:
+          type: integer
+          format: int32
+          description: Число ядер CPU
+          exclusiveMinimum: true
+          minimum: 0
+        ramGb:
+          type: number
+          description: Объём RAM, GB
+          minimum: 0.0
+        ratedPowerW:
+          type: number
+          description: Номинальная мощность сервера, W
+          minimum: 0.0
+        status:
+          type: string
+          description: Статус записи
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - MAINTENANCE
+          - DECOMMISSIONED
+        installedAt:
+          type: string
+          format: date-time
+          description: Время установки, ISO-8601 UTC
+      required:
+      - assetTag
+      - hostname
+      - rackId
+    ServerResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID записи
+        rackId:
+          type: string
+          format: uuid
+          description: UUID стойки
+        hostname:
+          type: string
+          description: Имя хоста сервера
+        assetTag:
+          type: string
+          description: Инвентарный номер
+        vendor:
+          type: string
+          description: Производитель
+        model:
+          type: string
+          description: Модель
+        cpuCores:
+          type: integer
+          format: int32
+          description: Число ядер CPU
+        ramGb:
+          type: number
+          description: Объём RAM, GB
+        ratedPowerW:
+          type: number
+          description: Номинальная мощность сервера, W
+        status:
+          type: string
+          description: Статус записи
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - MAINTENANCE
+          - DECOMMISSIONED
+        installedAt:
+          type: string
+          format: date-time
+          description: Время установки, ISO-8601 UTC
+        createdAt:
+          type: string
+          format: date-time
+          description: Время создания, ISO-8601 UTC
+        updatedAt:
+          type: string
+          format: date-time
+          description: Время изменения, ISO-8601 UTC
+    RackRequest:
+      type: object
+      properties:
+        dataCenterId:
+          type: string
+          format: uuid
+          description: UUID ЦОД
+        code:
+          type: string
+          description: Уникальный код
+          maxLength: 32
+          minLength: 1
+        name:
+          type: string
+          description: Название
+          maxLength: 150
+          minLength: 1
+        powerCapacityW:
+          type: number
+          description: Допустимая мощность стойки, W
+          minimum: 0.0
+        status:
+          type: string
+          description: Статус записи
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - MAINTENANCE
+          - DECOMMISSIONED
+      required:
+      - code
+      - dataCenterId
+      - name
+    RackResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID записи
+        dataCenterId:
+          type: string
+          format: uuid
+          description: UUID ЦОД
+        code:
+          type: string
+          description: Уникальный код
+        name:
+          type: string
+          description: Название
+        powerCapacityW:
+          type: number
+          description: Допустимая мощность стойки, W
+        status:
+          type: string
+          description: Статус записи
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - MAINTENANCE
+          - DECOMMISSIONED
+        createdAt:
+          type: string
+          format: date-time
+          description: Время создания, ISO-8601 UTC
+        updatedAt:
+          type: string
+          format: date-time
+          description: Время изменения, ISO-8601 UTC
+    EnergyMeasurementRequest:
+      type: object
+      properties:
+        serverId:
+          type: string
+          format: uuid
+          description: UUID сервера
+          example: b080771a-3bd8-4fdc-90b0-d65dbb9722a8
+        sourceId:
+          type: string
+          format: uuid
+          description: UUID источника измерений
+        measuredAt:
+          type: string
+          format: date-time
+          description: Время измерения, ISO-8601 UTC; не в будущем
+          example: '2026-01-01T10:00:00Z'
+        powerW:
+          type: number
+          description: Мгновенная мощность, W
+          example: 250.5
+          minimum: 0.0
+        energyIntervalKwh:
+          type: number
+          description: Энергия за интервал измерения, kWh
+          minimum: 0.0
+        cpuLoadPct:
+          type: number
+          description: Загрузка CPU, проценты
+          maximum: 100.0
+          minimum: 0.0
+        memoryUsagePct:
+          type: number
+          description: Использование RAM, проценты
+          maximum: 100.0
+          minimum: 0.0
+        temperatureC:
+          type: number
+          description: Температура, °C
+          maximum: 150.0
+          minimum: -50.0
+        qualityStatus:
+          type: string
+          description: Статус качества измерения
+          enum:
+          - VALID
+          - WARNING
+          - INVALID
+        checksum:
+          type: string
+          description: Контрольная сумма измерения
+          maxLength: 64
+          minLength: 0
+          pattern: '[a-fA-F0-9]{64}'
+      required:
+      - measuredAt
+      - powerW
+      - qualityStatus
+      - serverId
+      - sourceId
+    EnergyMeasurementResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID записи
+        serverId:
+          type: string
+          format: uuid
+          description: UUID сервера
+          example: b080771a-3bd8-4fdc-90b0-d65dbb9722a8
+        sourceId:
+          type: string
+          format: uuid
+          description: UUID источника измерений
+        measuredAt:
+          type: string
+          format: date-time
+          description: Время измерения, ISO-8601 UTC
+          example: '2026-01-01T10:00:00Z'
+        powerW:
+          type: number
+          description: Мгновенная мощность, W
+          example: 250.5
+        energyIntervalKwh:
+          type: number
+          description: Энергия за интервал измерения, kWh
+        cpuLoadPct:
+          type: number
+          description: Загрузка CPU, проценты
+        memoryUsagePct:
+          type: number
+          description: Использование RAM, проценты
+        temperatureC:
+          type: number
+          description: Температура, °C
+        qualityStatus:
+          type: string
+          description: Статус качества измерения
+          enum:
+          - VALID
+          - WARNING
+          - INVALID
+        checksum:
+          type: string
+          description: Контрольная сумма измерения
+        createdAt:
+          type: string
+          format: date-time
+          description: Время создания, ISO-8601 UTC
+    MeasurementBulkRequest:
+      type: object
+      properties:
+        measurements:
+          type: array
+          description: Измерения для атомарного импорта; от 1 до 1000 элементов
+          items:
+            $ref: '#/components/schemas/EnergyMeasurementRequest'
+          maxItems: 1000
+          minItems: 0
+      required:
+      - measurements
+    MeasurementBulkResponse:
+      type: object
+      properties:
+        receivedCount:
+          type: integer
+          format: int32
+          description: Число полученных измерений
+        savedCount:
+          type: integer
+          format: int32
+          description: Число сохранённых измерений
+        measurementIds:
+          type: array
+          description: UUID сохранённых измерений
+          items:
+            type: string
+            format: uuid
+    DataCenterRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          description: Уникальный код
+          maxLength: 32
+          minLength: 1
+        name:
+          type: string
+          description: Название
+          maxLength: 150
+          minLength: 1
+        location:
+          type: string
+          description: Расположение ЦОД
+          maxLength: 255
+          minLength: 0
+        timezone:
+          type: string
+          description: Идентификатор часового пояса, например Europe/Moscow
+          maxLength: 64
+          minLength: 0
+        pueTarget:
+          type: number
+          description: Целевое PUE, безразмерный коэффициент
+          example: 1.4
+          maximum: 10.0
+          minimum: 1.0
+        status:
+          type: string
+          description: Статус записи
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - MAINTENANCE
+          - DECOMMISSIONED
+      required:
+      - code
+      - name
+      - status
+    DataCenterResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: UUID записи
+        code:
+          type: string
+          description: Уникальный код
+        name:
+          type: string
+          description: Название
+        location:
+          type: string
+          description: Расположение ЦОД
+        timezone:
+          type: string
+          description: Идентификатор часового пояса, например Europe/Moscow
+        pueTarget:
+          type: number
+          description: Целевое PUE, безразмерный коэффициент
+          example: 1.4
+        status:
+          type: string
+          description: Статус записи
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - MAINTENANCE
+          - DECOMMISSIONED
+        createdAt:
+          type: string
+          format: date-time
+          description: Время создания, ISO-8601 UTC
+        updatedAt:
+          type: string
+          format: date-time
+          description: Время изменения, ISO-8601 UTC
+    MeasurementSourcePatchRequest:
+      type: object
+      properties:
+        dataCenterId:
+          type: string
+          format: uuid
+          description: UUID ЦОД; null — оставить без изменений
+          nullable: true
+        name:
+          type: string
+          description: Название; null — оставить без изменений
+          maxLength: 150
+          minLength: 0
+          nullable: true
+        type:
+          type: string
+          description: Тип источника измерений; null — оставить без изменений
+          enum:
+          - SIMULATOR
+          - HTTP_API
+          - CSV
+          - POSTGRESQL
+          nullable: true
+        endpoint:
+          type: string
+          description: Адрес источника; для SIMULATOR необязателен; null — оставить без изменений
+          maxLength: 500
+          minLength: 0
+          nullable: true
+        status:
+          type: string
+          description: Статус записи; null — оставить без изменений
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - UNAVAILABLE
+          nullable: true
+        pollIntervalSec:
+          type: integer
+          format: int32
+          description: Интервал опроса, секунды; null — оставить без изменений
+          maximum: 86400
+          minimum: 1
+          nullable: true
+    ServerPatchRequest:
+      type: object
+      properties:
+        rackId:
+          type: string
+          format: uuid
+          description: UUID стойки; null — оставить без изменений
+          nullable: true
+        hostname:
+          type: string
+          description: Имя хоста сервера; null — оставить без изменений
+          maxLength: 120
+          minLength: 0
+          nullable: true
+        assetTag:
+          type: string
+          description: Инвентарный номер; null — оставить без изменений
+          maxLength: 64
+          minLength: 0
+          nullable: true
+        vendor:
+          type: string
+          description: Производитель; null — оставить без изменений
+          maxLength: 100
+          minLength: 0
+          nullable: true
+        model:
+          type: string
+          description: Модель; null — оставить без изменений
+          maxLength: 100
+          minLength: 0
+          nullable: true
+        cpuCores:
+          type: integer
+          format: int32
+          description: Число ядер CPU; null — оставить без изменений
+          exclusiveMinimum: true
+          nullable: true
+          minimum: 0
+        ramGb:
+          type: number
+          description: Объём RAM, GB; null — оставить без изменений
+          minimum: 0.0
+          nullable: true
+        ratedPowerW:
+          type: number
+          description: Номинальная мощность сервера, W; null — оставить без изменений
+          minimum: 0.0
+          nullable: true
+        status:
+          type: string
+          description: Статус записи; null — оставить без изменений
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - MAINTENANCE
+          - DECOMMISSIONED
+          nullable: true
+        installedAt:
+          type: string
+          format: date-time
+          description: Время установки, ISO-8601 UTC; null — оставить без изменений
+          nullable: true
+    RackPatchRequest:
+      type: object
+      properties:
+        dataCenterId:
+          type: string
+          format: uuid
+          description: UUID ЦОД; null — оставить без изменений
+          nullable: true
+        code:
+          type: string
+          description: Уникальный код; null — оставить без изменений
+          maxLength: 32
+          minLength: 0
+          nullable: true
+        name:
+          type: string
+          description: Название; null — оставить без изменений
+          maxLength: 150
+          minLength: 0
+          nullable: true
+        powerCapacityW:
+          type: number
+          description: Допустимая мощность стойки, W; null — оставить без изменений
+          minimum: 0.0
+          nullable: true
+        status:
+          type: string
+          description: Статус записи; null — оставить без изменений
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - MAINTENANCE
+          - DECOMMISSIONED
+          nullable: true
+    DataCenterPatchRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          description: Уникальный код; null — оставить без изменений
+          maxLength: 32
+          minLength: 0
+          nullable: true
+        name:
+          type: string
+          description: Название; null — оставить без изменений
+          maxLength: 150
+          minLength: 0
+          nullable: true
+        location:
+          type: string
+          description: Расположение ЦОД; null — оставить без изменений
+          maxLength: 255
+          minLength: 0
+          nullable: true
+        timezone:
+          type: string
+          description: Идентификатор часового пояса, например Europe/Moscow; null — оставить без изменений
+          maxLength: 64
+          minLength: 0
+          nullable: true
+        pueTarget:
+          type: number
+          description: Целевое PUE, безразмерный коэффициент; null — оставить без изменений
+          maximum: 10.0
+          minimum: 1.0
+          nullable: true
+        status:
+          type: string
+          description: Статус записи; null — оставить без изменений
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - MAINTENANCE
+          - DECOMMISSIONED
+          nullable: true
+    PageMeasurementSourceResponse:
+      type: object
+      properties:
+        totalPages:
+          type: integer
+          format: int32
+        totalElements:
+          type: integer
+          format: int64
+        size:
+          type: integer
+          format: int32
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/MeasurementSourceResponse'
+        number:
+          type: integer
+          format: int32
+        sort:
+          $ref: '#/components/schemas/SortObject'
+        pageable:
+          $ref: '#/components/schemas/PageableObject'
+        numberOfElements:
+          type: integer
+          format: int32
+        first:
+          type: boolean
+        last:
+          type: boolean
+        empty:
+          type: boolean
+    PageableObject:
+      type: object
+      properties:
+        offset:
+          type: integer
+          format: int64
+        paged:
+          type: boolean
+        pageNumber:
+          type: integer
+          format: int32
+        pageSize:
+          type: integer
+          format: int32
+        sort:
+          $ref: '#/components/schemas/SortObject'
+        unpaged:
+          type: boolean
+    SortObject:
+      type: object
+      properties:
+        empty:
+          type: boolean
+        sorted:
+          type: boolean
+        unsorted:
+          type: boolean
+    PageServerResponse:
+      type: object
+      properties:
+        totalPages:
+          type: integer
+          format: int32
+        totalElements:
+          type: integer
+          format: int64
+        size:
+          type: integer
+          format: int32
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/ServerResponse'
+        number:
+          type: integer
+          format: int32
+        sort:
+          $ref: '#/components/schemas/SortObject'
+        pageable:
+          $ref: '#/components/schemas/PageableObject'
+        numberOfElements:
+          type: integer
+          format: int32
+        first:
+          type: boolean
+        last:
+          type: boolean
+        empty:
+          type: boolean
+    PageRackResponse:
+      type: object
+      properties:
+        totalPages:
+          type: integer
+          format: int32
+        totalElements:
+          type: integer
+          format: int64
+        size:
+          type: integer
+          format: int32
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/RackResponse'
+        number:
+          type: integer
+          format: int32
+        sort:
+          $ref: '#/components/schemas/SortObject'
+        pageable:
+          $ref: '#/components/schemas/PageableObject'
+        numberOfElements:
+          type: integer
+          format: int32
+        first:
+          type: boolean
+        last:
+          type: boolean
+        empty:
+          type: boolean
+    PageEnergyMeasurementResponse:
+      type: object
+      properties:
+        totalPages:
+          type: integer
+          format: int32
+        totalElements:
+          type: integer
+          format: int64
+        size:
+          type: integer
+          format: int32
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/EnergyMeasurementResponse'
+        number:
+          type: integer
+          format: int32
+        sort:
+          $ref: '#/components/schemas/SortObject'
+        pageable:
+          $ref: '#/components/schemas/PageableObject'
+        numberOfElements:
+          type: integer
+          format: int32
+        first:
+          type: boolean
+        last:
+          type: boolean
+        empty:
+          type: boolean
+    MeasurementSeriesPointResponse:
+      type: object
+      properties:
+        measurementId:
+          type: string
+          format: uuid
+          description: UUID измерения
+        serverId:
+          type: string
+          format: uuid
+          description: UUID сервера
+          example: b080771a-3bd8-4fdc-90b0-d65dbb9722a8
+        sourceId:
+          type: string
+          format: uuid
+          description: UUID источника измерений
+        measuredAt:
+          type: string
+          format: date-time
+          description: Время измерения, ISO-8601 UTC
+          example: '2026-01-01T10:00:00Z'
+        powerW:
+          type: number
+          description: Мгновенная мощность, W
+          example: 250.5
+        energyIntervalKwh:
+          type: number
+          description: Энергия за интервал измерения, kWh
+        qualityStatus:
+          type: string
+          description: Статус качества измерения
+          enum:
+          - VALID
+          - WARNING
+          - INVALID
+    PageMeasurementSeriesPointResponse:
+      type: object
+      properties:
+        totalPages:
+          type: integer
+          format: int32
+        totalElements:
+          type: integer
+          format: int64
+        size:
+          type: integer
+          format: int32
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/MeasurementSeriesPointResponse'
+        number:
+          type: integer
+          format: int32
+        sort:
+          $ref: '#/components/schemas/SortObject'
+        pageable:
+          $ref: '#/components/schemas/PageableObject'
+        numberOfElements:
+          type: integer
+          format: int32
+        first:
+          type: boolean
+        last:
+          type: boolean
+        empty:
+          type: boolean
+    MeasurementAggregateResponse:
+      type: object
+      description: Статистика выбранных измерений; энергия не восстанавливается из мощности
+      properties:
+        count:
+          type: integer
+          format: int64
+          description: Количество измерений
+        minPowerW:
+          type: number
+          description: Минимальная мощность, W; null для пустой выборки
+          nullable: true
+        maxPowerW:
+          type: number
+          description: Максимальная мощность, W; null для пустой выборки
+          nullable: true
+        averagePowerW:
+          type: number
+          description: Средняя мощность измерений, W, HALF_UP до 6 знаков; null для пустой выборки
+          nullable: true
+        totalEnergyKwh:
+          type: number
+          description: Сумма энергии интервалов, kWh; null интервалы считаются нулём
+    PageDataCenterResponse:
+      type: object
+      properties:
+        totalPages:
+          type: integer
+          format: int32
+        totalElements:
+          type: integer
+          format: int64
+        size:
+          type: integer
+          format: int32
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/DataCenterResponse'
+        number:
+          type: integer
+          format: int32
+        sort:
+          $ref: '#/components/schemas/SortObject'
+        pageable:
+          $ref: '#/components/schemas/PageableObject'
+        numberOfElements:
+          type: integer
+          format: int32
+        first:
+          type: boolean
+        last:
+          type: boolean
+        empty:
+          type: boolean
+    DashboardSummaryResponse:
+      type: object
+      properties:
+        dataCenterId:
+          type: string
+          format: uuid
+          description: UUID ЦОД
+        dataCenterName:
+          type: string
+          description: Название ЦОД
+        from:
+          type: string
+          format: date-time
+          description: Начало периода, ISO-8601 UTC
+        to:
+          type: string
+          format: date-time
+          description: Конец периода, ISO-8601 UTC; не раньше from
+        serverCount:
+          type: integer
+          format: int64
+          description: Всего серверов
+        activeServerCount:
+          type: integer
+          format: int64
+          description: Количество активных серверов
+        inactiveServerCount:
+          type: integer
+          format: int64
+          description: Количество неактивных серверов
+        maintenanceServerCount:
+          type: integer
+          format: int64
+          description: Количество серверов на обслуживании
+        decommissionedServerCount:
+          type: integer
+          format: int64
+          description: Количество списанных серверов
+        averagePowerW:
+          type: number
+          description: Средняя мощность ЦОД за период, W
+        energyKwh:
+          type: number
+          description: Энергия за период, kWh
+        pueTarget:
+          type: number
+          description: Целевое PUE, безразмерный коэффициент
+          example: 1.4
+        pue:
+          type: number
+          description: Отношение энергии всего ЦОД к энергии IT; null при отсутствии данных
+        pueAvailable:
+          type: boolean
+          description: Доступен ли расчёт PUE
+    DashboardServerStatusResponse:
+      type: object
+      properties:
+        dataCenterId:
+          type: string
+          format: uuid
+          description: UUID ЦОД
+        statuses:
+          type: array
+          description: Количество серверов для каждого статуса
+          items:
+            $ref: '#/components/schemas/ServerStatusCountResponse'
+    ServerStatusCountResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          description: Статус записи
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - MAINTENANCE
+          - DECOMMISSIONED
+        count:
+          type: integer
+          format: int64
+          description: Количество серверов
+    DashboardSeriesPointResponse:
+      type: object
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+          description: Начало интервала агрегации, ISO-8601 UTC
+        powerW:
+          type: number
+          description: Мгновенная мощность, W
+          example: 250.5
+        energyKwh:
+          type: number
+          description: Энергия за период, kWh
+    PageCollectorJobResponse:
+      type: object
+      properties:
+        totalPages:
+          type: integer
+          format: int32
+        totalElements:
+          type: integer
+          format: int64
+        size:
+          type: integer
+          format: int32
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/CollectorJobResponse'
+        number:
+          type: integer
+          format: int32
+        sort:
+          $ref: '#/components/schemas/SortObject'
+        pageable:
+          $ref: '#/components/schemas/PageableObject'
+        numberOfElements:
+          type: integer
+          format: int32
+        first:
+          type: boolean
+        last:
+          type: boolean
+        empty:
+          type: boolean
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

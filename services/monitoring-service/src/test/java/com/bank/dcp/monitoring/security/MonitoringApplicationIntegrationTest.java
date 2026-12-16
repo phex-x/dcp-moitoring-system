@@ -81,12 +81,37 @@ class MonitoringApplicationIntegrationTest {
     }
 
     @Autowired com.fasterxml.jackson.databind.ObjectMapper json;
+    @Autowired
+    @org.springframework.beans.factory.annotation.Qualifier("requestMappingHandlerMapping")
+    org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping mappings;
 
     @Test
     void swaggerDocumentsRealOperationsSchemasAndPublicResources() throws Exception {
         var response = http.getForEntity("/v3/api-docs", String.class);
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         var document = json.readTree(response.getBody());
+        var yamlParser = new com.fasterxml.jackson.databind.ObjectMapper(new com.fasterxml.jackson.dataformat.yaml.YAMLFactory());
+        try (var source = new org.springframework.core.io.ClassPathResource("openapi/monitoring-service.yaml").getInputStream()) {
+            assertThat(document).isEqualTo(yamlParser.readTree(source));
+        }
+        assertThat(document).isEqualTo(yamlParser.readTree(http.getForObject("/v3/api-docs.yaml", String.class)));
+        assertThat(document.path("openapi").asText()).isEqualTo("3.0.3");
+        assertThat(document.at("/servers/0/url").asText()).isEqualTo("/");
+        var publishedOperations = new java.util.HashSet<String>();
+        var operationIds = new java.util.HashSet<String>();
+        document.path("paths").properties().forEach(path -> path.getValue().properties().forEach(method -> {
+            publishedOperations.add(method.getKey().toUpperCase(java.util.Locale.ROOT) + " " + path.getKey());
+            String operationId = method.getValue().path("operationId").asText();
+            assertThat(operationId).isNotBlank();
+            assertThat(operationIds.add(operationId)).as("Уникальный operationId %s", operationId).isTrue();
+        }));
+        var actualOperations = new java.util.HashSet<String>();
+        mappings.getHandlerMethods().forEach((mapping, handler) -> mapping.getPatternValues().stream()
+                .filter(path -> path.startsWith("/api/v1/"))
+                .forEach(path -> mapping.getMethodsCondition().getMethods()
+                        .forEach(method -> actualOperations.add(method.name() + " " + path))));
+        assertThat(publishedOperations).containsExactlyInAnyOrderElementsOf(actualOperations);
+        assertReferencesResolve(document, document);
         assertThat(document.at("/info/title").asText()).isEqualTo("Monitoring Service API");
         assertThat(document.at("/components/securitySchemes/bearerAuth/scheme").asText()).isEqualTo("bearer");
         assertThat(document.at("/security/0/bearerAuth").isArray()).isTrue();
@@ -134,11 +159,31 @@ class MonitoringApplicationIntegrationTest {
         assertThat(redirect.headers().firstValue("Location")).contains("/swagger-ui/index.html");
         assertThat(http.getForEntity("/swagger-ui/index.html", String.class).getBody()).contains("Swagger UI");
         assertThat(http.getForEntity("/swagger-ui/swagger-ui-bundle.js", String.class).getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(http.getForEntity("/v3/api-docs/swagger-config", String.class).getStatusCode()).isEqualTo(HttpStatus.OK);
+        for (String asset : List.of("swagger-ui.css", "swagger-ui-bundle.js", "swagger-ui-standalone-preset.js")) {
+            assertThat(http.getForEntity("/swagger-ui/" + asset, String.class).getStatusCode()).isEqualTo(HttpStatus.OK);
+        }
+        String initializer = http.getForObject("/swagger-ui/swagger-initializer.js", String.class);
+        assertThat(initializer).contains("configUrl: \"/v3/api-docs/swagger-config\"", "SwaggerUIBundle", "queryConfigEnabled: false")
+                .doesNotContain("petstore");
+        var config = json.readTree(http.getForObject("/v3/api-docs/swagger-config", String.class));
+        assertThat(config.path("url").asText()).isEqualTo("/v3/api-docs");
+        assertThat(config.path("validatorUrl").isNull()).isTrue();
+        var postDocumentation = http.postForEntity("/v3/api-docs", null, String.class);
+        assertThat(postDocumentation.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(http.getForEntity("/api/v1/data-centers", String.class).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     }
 
-    private static String accessToken() throws Exception {
+    private static void assertReferencesResolve(com.fasterxml.jackson.databind.JsonNode root,
+                                                com.fasterxml.jackson.databind.JsonNode node) {
+        if (node.isObject() && node.has("$ref")) {
+            String reference = node.path("$ref").asText();
+            assertThat(reference).startsWith("#/components/");
+            assertThat(root.at(reference.substring(1)).isMissingNode()).as(reference).isFalse();
+        }
+        node.forEach(child -> assertReferencesResolve(root, child));
+    }
+
+    static String accessToken() throws Exception {
         var jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.RS256), new JWTClaimsSet.Builder()
                 .subject("00000000-0000-0000-0000-000000000001").issuer("dcp-auth").audience("dcp-api")
                 .issueTime(Date.from(Instant.now())).expirationTime(Date.from(Instant.now().plusSeconds(900)))
