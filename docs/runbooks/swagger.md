@@ -30,17 +30,17 @@ Swagger UI и его CSS/JS поставляются локально через
 
 Для Auth, Monitoring и Gateway выполните [инструкцию локального запуска](auth-monitoring-local.md): поднимите инфраструктуру, создайте RSA-ключи и задайте переменные окружения. Swagger не отменяет требования приложений к ключам, БД и Redis.
 
-В отдельном терминале запустите каркас Ecology на Java 21:
+В отдельном терминале запустите Ecology на Java 21 с PostgreSQL и тем же публичным ключом Auth; переменные и пример CRUD — в [инструкции каталога](ecology-catalog.md):
 
 ```sh
 mvn -pl services/ecology-service spring-boot:run
 ```
 
-Ecology пока не содержит бизнес API: его спецификация имеет пустой список операций. Неиспользуемая JDBC/JPA auto-configuration отключена, поэтому для текущего каркаса БД не требуется. Gateway также не содержит собственных бизнес-контроллеров; для вызовов выберите спецификацию Auth или Monitoring.
+Ecology публикует десять операций ручного каталога на `/api/v1/ecology/sources` и `/api/v1/ecology/data-objects`. Для него нужны ecology_db и public key; Redis/Kafka каталогу не требуются. Gateway не содержит собственных бизнес-контроллеров; выберите спецификацию нужного сервиса.
 
 ## Вызовы через Gateway
 
-Откройте Swagger UI Gateway и в списке спецификаций выберите `auth-service` или `monitoring-service`. Gateway получает их JSON через собственные адреса:
+Откройте Swagger UI Gateway и в списке спецификаций выберите `auth-service`, `monitoring-service` или `ecology-service`. Gateway получает их JSON через собственные адреса:
 
 | Путь на Gateway | Сервис назначения | Переменная адреса |
 | --- | --- | --- |
@@ -65,4 +65,4 @@ Ecology пока не содержит бизнес API: его специфик
 
 ## Проверки
 
-На Java 21 выполните `mvn -B -ntp clean verify`. Для интеграционных тестов Auth и Monitoring нужен Docker. HTTP-тесты проверяют ручные спецификации и ресурсы UI, JWT-правила, отключение документации и proxy на Gateway. Отчёты находятся в `*/target/surefire-reports/`.
+На Java 21 выполните `mvn -B -ntp clean verify`. Для интеграционных тестов Auth, Monitoring и Ecology нужен Docker. HTTP-тесты проверяют ручные спецификации и ресурсы UI, JWT-правила, отключение документации и proxy на Gateway. Отчёты находятся в `*/target/surefire-reports/`.
