@@ -55,14 +55,6 @@ management:
     health:
       show-details: never
 
-# Интерактивная документация фактически реализованного API.
-springdoc:
-  default-produces-media-type: application/json
-  api-docs:
-    enabled: ${API_DOCS_ENABLED:true}
-  swagger-ui:
-    enabled: ${API_DOCS_ENABLED:true}
-    disable-swagger-default-url: true
-    operations-sorter: alpha
-    tags-sorter: alpha
-  override-with-generic-response: false
+# Документ OpenAPI разработчики поддерживают вручную в openapi/auth-service.yaml.
+docs:
+  enabled: ${API_DOCS_ENABLED:true}

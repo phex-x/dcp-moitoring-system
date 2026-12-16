@@ -1,0 +1,9 @@
+openapi: 3.0.3
+info:
+  title: DCP API Gateway
+  version: v1
+  description: Единая точка входа для Auth и Monitoring. Собственных бизнес-операций нет. Выберите сервис в списке Swagger UI.
+servers:
+  - url: /
+paths: {}
+components: {}

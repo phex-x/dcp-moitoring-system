@@ -1,9 +1,5 @@
 package com.bank.dcp.monitoring.dashboard;
 
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.tags.Tag;
-import org.springdoc.core.annotations.ParameterObject;
-
 import com.bank.dcp.monitoring.common.Constants;
 import com.bank.dcp.monitoring.dashboard.dto.DashboardServerStatusResponse;
 import com.bank.dcp.monitoring.dashboard.dto.DashboardSeriesPointResponse;
@@ -23,7 +19,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-@Tag(name = "Панель мониторинга")
 @RestController
 @RequiredArgsConstructor
 @Validated
@@ -32,7 +27,6 @@ public class DashboardController {
     private final DashboardService dashboardService;
 
     @GetMapping(Constants.Api.DATA_CENTER_SUMMARY)
-    @Operation(summary = "Получить сводку энергопотребления ЦОД", description = "Период from..to в ISO-8601 UTC. facilityEnergyKwh — энергия всего ЦОД в kWh для расчёта PUE; без неё pueAvailable=false. Роли: ADMIN, STORAGE_ADMIN, AUDITOR.")
     public DashboardSummaryResponse getDataCenterSummary(
             @PathVariable UUID dataCenterId,
             @RequestParam
@@ -49,7 +43,6 @@ public class DashboardController {
     }
 
     @GetMapping(Constants.Api.DATA_CENTER_POWER_ENERGY_SERIES)
-    @Operation(summary = "Получить агрегированный ряд мощности и энергии ЦОД", description = "Интервал HOUR или DAY, период from..to в ISO-8601 UTC. Мощность в W, энергия в kWh. Роли: ADMIN, STORAGE_ADMIN, AUDITOR.")
     public List<DashboardSeriesPointResponse> getDataCenterPowerEnergySeries(
             @PathVariable UUID dataCenterId,
             @RequestParam
@@ -65,7 +58,6 @@ public class DashboardController {
     }
 
     @GetMapping(Constants.Api.DATA_CENTER_SERVER_STATUS)
-    @Operation(summary = "Получить количество серверов ЦОД по статусам", description = "Роли: ADMIN, STORAGE_ADMIN, AUDITOR.")
     public DashboardServerStatusResponse getDataCenterServerStatus(@PathVariable UUID dataCenterId) {
         return dashboardService.getServerStatus(dataCenterId);
     }

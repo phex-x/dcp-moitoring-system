@@ -82,8 +82,7 @@ public class MonitoringSecurityConfiguration {
             HttpSecurity http,
             JwtAuthenticationConverter jwtAuthenticationConverter,
             ObjectMapper objectMapper,
-            @Value("${springdoc.api-docs.enabled:true}") boolean apiDocsEnabled,
-            @Value("${springdoc.swagger-ui.enabled:true}") boolean swaggerUiEnabled) throws Exception {
+            @Value("${docs.enabled:true}") boolean docsEnabled) throws Exception {
         AuthenticationEntryPoint authenticationEntryPoint = problemAuthenticationEntryPoint(objectMapper);
         AccessDeniedHandler accessDeniedHandler = problemAccessDeniedHandler(objectMapper);
 
@@ -94,7 +93,7 @@ public class MonitoringSecurityConfiguration {
                         .requestMatchers(HttpMethod.GET, "/swagger-ui.html", "/swagger-ui/**",
                                 "/v3/api-docs", "/v3/api-docs.yaml", "/v3/api-docs/swagger-config")
                         .access((authentication, context) -> new org.springframework.security.authorization.AuthorizationDecision(
-                                apiDocsEnabled && swaggerUiEnabled))
+                                docsEnabled))
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/data-centers", "/api/v1/data-centers/**",
                                 "/api/v1/racks", "/api/v1/racks/**",
