@@ -1,6 +1,6 @@
-# Локальный запуск Auth, Gateway и Monitoring
+# Локальный запуск Auth, Gateway, Monitoring и Ecology
 
-Требуются Java 21, Maven, Docker Compose, OpenSSL и curl. Все команды выполняются из корня репозитория. Приложения запускаются в трёх отдельных терминалах с одинаковыми переменными окружения.
+Требуются Java 21, Maven, Docker Compose, OpenSSL и curl. Все команды выполняются из корня репозитория. Приложения запускаются в четырёх отдельных терминалах с одинаковыми переменными окружения.
 
 ## 1. Инфраструктура и ключи
 
@@ -37,11 +37,11 @@ export AUTH_BOOTSTRAP_ADMIN_PASSWORD
 
 При первом запуске Auth создаёт ADMIN из bootstrap-переменных; при наличии активного ADMIN повторное создание не выполняется. После создания учётной записи bootstrap-пароль можно удалить из окружения и secret-хранилища. Без активного ADMIN и bootstrap-данных Auth не стартует.
 
-Auth требует PKCS#8 private PEM и X.509 public PEM одной RSA-пары длиной минимум 2048 бит. Private key получает только Auth; Gateway и Monitoring достаточно публичного ключа. `file:` URI подходит всем трём приложениям. Ключи в `/private/tmp` предназначены только для локального запуска и могут быть удалены системой.
+Auth требует PKCS#8 private PEM и X.509 public PEM одной RSA-пары длиной минимум 2048 бит. Private key получает только Auth; Gateway, Monitoring и Ecology достаточно публичного ключа. `file:` URI подходит всем четырём приложениям. Ключи в `/private/tmp` предназначены только для локального запуска и могут быть удалены системой.
 
 ## 2. Запуск приложений
 
-Генерируйте пару ключей один раз. В остальные терминалы скопируйте то же значение `AUTH_JWT_PUBLIC_KEY_FILE`; повторный запуск блока генерации создаст другую пару. В каждом терминале задайте нужные переменные из предыдущего раздела (для Gateway/Monitoring private key и bootstrap-пароль не требуются), затем выполните одну команду:
+Генерируйте пару ключей один раз. В остальные терминалы скопируйте то же значение `AUTH_JWT_PUBLIC_KEY_FILE`; повторный запуск блока генерации создаст другую пару. В каждом терминале задайте нужные переменные из предыдущего раздела (для Gateway/Monitoring/Ecology private key и bootstrap-пароль не требуются), затем выполните одну команду:
 
 ```sh
 # Терминал 1: Auth, порт 8081
@@ -52,23 +52,26 @@ mvn -pl services/monitoring-service spring-boot:run
 
 # Терминал 3: Gateway, порт 8080
 mvn -pl gateway/api-gateway spring-boot:run
+
+# Терминал 4: Ecology, порт 8083
+mvn -pl services/ecology-service spring-boot:run
 ```
 
-Liquibase создаёт схему каждого сервиса в его собственной БД, Hibernate выполняет `validate`. Проверки: `curl http://localhost:8081/actuator/health`, аналогично порты 8082 и 8080. Gateway направляет Auth/users/roles/audit в Auth, остальные разрешённые Monitoring-пути — в Monitoring.
+Liquibase создаёт схему каждого сервиса в его собственной БД, Hibernate выполняет `validate`. Проверки: `curl http://localhost:8081/actuator/health`, аналогично порты 8082, 8083 и 8080. Gateway направляет Auth/users/roles/audit в Auth, `/api/v1/ecology/**` в Ecology, остальные разрешённые Monitoring-пути — в Monitoring. Примеры каталога — в [отдельной инструкции](ecology-catalog.md).
 
 | Переменная | Значение по умолчанию / назначение |
 | --- | --- |
-| `SERVER_PORT` | 8081 Auth, 8082 Monitoring, 8080 Gateway; задавать отдельно для процесса |
-| `AUTH_DB_URL`, `MONITORING_DB_URL` | `jdbc:postgresql://localhost:5432/auth_db`, `.../monitoring_db` |
-| `AUTH_DB_USERNAME`, `MONITORING_DB_USERNAME` | `POSTGRES_USER`, затем `dcp` |
-| `AUTH_DB_PASSWORD`, `MONITORING_DB_PASSWORD` | `POSTGRES_PASSWORD`, затем локальное значение из конфигурации |
+| `SERVER_PORT` | 8081 Auth, 8082 Monitoring, 8083 Ecology, 8080 Gateway; задавать отдельно для процесса |
+| `AUTH_DB_URL`, `MONITORING_DB_URL`, `ECOLOGY_DB_URL` | `jdbc:postgresql://localhost:5432/auth_db`, `.../monitoring_db`, `.../ecology_db` |
+| `AUTH_DB_USERNAME`, `MONITORING_DB_USERNAME`, `ECOLOGY_DB_USERNAME` | `POSTGRES_USER`, затем `dcp` |
+| `AUTH_DB_PASSWORD`, `MONITORING_DB_PASSWORD`, `ECOLOGY_DB_PASSWORD` | `POSTGRES_PASSWORD`, затем локальное значение из конфигурации |
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | `localhost`, `6379`, пусто |
 | `AUTH_JWT_ISSUER`, `AUTH_JWT_AUDIENCE` | `dcp-auth`, `dcp-api`; одинаковые во всех приложениях |
 | `AUTH_ACCESS_TTL`, `AUTH_REFRESH_TTL` | `PT15M`, `P7D` |
 | `AUTH_RATE_LIMIT_WINDOW` | `PT1M` |
 | `AUTH_RATE_LIMIT_LOGIN`, `AUTH_RATE_LIMIT_REGISTER` | 5, 20 запросов на IP за окно |
 | `AUTH_RATE_LIMIT_REFRESH`, `AUTH_RATE_LIMIT_SENSITIVE` | 10, 60 запросов на IP за окно |
-| `AUTH_SERVICE_URI`, `MONITORING_SERVICE_URI` | `http://localhost:8081`, `http://localhost:8082` |
+| `AUTH_SERVICE_URI`, `MONITORING_SERVICE_URI`, `ECOLOGY_SERVICE_URI` | `http://localhost:8081`, `http://localhost:8082`, `http://localhost:8083` |
 | `FRONTEND_ORIGIN` | `http://localhost:5173`, разрешённый CORS origin |
 
 ## 3. Проверка сценария
@@ -101,4 +104,4 @@ java -version  # Java 21
 mvn -B -ntp clean verify
 ```
 
-Testcontainers поднимает изолированные PostgreSQL и Redis для Auth, отдельную PostgreSQL для Monitoring. Тесты проверяют Liquibase, Hibernate validation, реальные API Auth, конкурентные операции и полный запуск Monitoring. Дополнительные HTTP-тесты проверяют матрицу ролей на реальных контроллерах с подменёнными бизнес-сервисами. Полный Gateway запускается с HTTP-заглушкой downstream для проверки маршрутизации, CORS и заголовков. Это не заменяет демонстрацию всей системы с Ecology и React. Нужен доступ к Docker daemon и загрузке контейнерных образов; результаты находятся в `target/surefire-reports` каждого модуля.
+Testcontainers поднимает изолированные PostgreSQL и Redis для Auth, PostgreSQL для Monitoring и Ecology. Тесты проверяют Liquibase, Hibernate validation, реальные API Auth, конкурентные операции и полный запуск Monitoring. Дополнительные HTTP-тесты проверяют матрицу ролей на реальных контроллерах с подменёнными бизнес-сервисами. Полный Gateway запускается с HTTP-заглушкой downstream для проверки маршрутизации, CORS и заголовков. Каталог Ecology требует только PostgreSQL и public key, Redis/Kafka ему не нужны. Это не заменяет демонстрацию всей системы с Kafka/анализом и React. Нужен доступ к Docker daemon и загрузке контейнерных образов; результаты находятся в `target/surefire-reports` каждого модуля.
