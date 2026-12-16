@@ -101,6 +101,32 @@ class GatewayHttpSecurityTest {
     }
 
     @Test
+    void ecologyHasItsOwnReadAndWriteRoleMatrix() {
+        for (String role : List.of("ADMIN", "DATA_STEWARD", "AUDITOR", "STORAGE_ADMIN", "USER")) {
+            for (String collection : List.of("/api/v1/ecology/sources", "/api/v1/ecology/data-objects")) {
+                boolean read = List.of("ADMIN", "DATA_STEWARD", "AUDITOR").contains(role);
+                boolean write = List.of("ADMIN", "DATA_STEWARD").contains(role);
+                for (String path : List.of(collection, collection + "/" + ID)) {
+                    client.get().uri(path).headers(h -> h.setBearerAuth(role)).exchange()
+                            .expectStatus().isEqualTo(read ? 204 : 403);
+                }
+                client.post().uri(collection).headers(h -> h.setBearerAuth(role)).exchange()
+                        .expectStatus().isEqualTo(write ? 204 : 403);
+                for (String method : List.of("PATCH", "DELETE")) {
+                    client.method(HttpMethod.valueOf(method)).uri(collection + "/" + ID)
+                            .headers(h -> h.setBearerAuth(role)).exchange()
+                            .expectStatus().isEqualTo(write ? 204 : 403);
+                }
+            }
+        }
+        client.get().uri("/api/v1/ecology/sources").exchange().expectStatus().isUnauthorized();
+        client.get().uri("/api/v1/ecology/sources/" + ID + "/inventory").headers(h -> h.setBearerAuth("ADMIN"))
+                .exchange().expectStatus().isForbidden();
+        client.put().uri("/api/v1/ecology/sources/" + ID).headers(h -> h.setBearerAuth("ADMIN"))
+                .exchange().expectStatus().isForbidden();
+    }
+
+    @Test
     void unknownPathsAreDeniedEvenForAdmin() {
         client.get().uri("/api/v1/unconfigured").headers(h -> h.setBearerAuth("ADMIN"))
                 .exchange().expectStatus().isForbidden();
