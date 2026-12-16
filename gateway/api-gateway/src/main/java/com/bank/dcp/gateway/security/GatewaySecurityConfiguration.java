@@ -108,6 +108,15 @@ public class GatewaySecurityConfiguration {
                         .pathMatchers("/api/v1/auth/logout", "/api/v1/auth/me").authenticated()
                         .pathMatchers("/api/v1/users", "/api/v1/users/**", "/api/v1/roles").hasRole("ADMIN")
                         .pathMatchers("/api/v1/audit/auth").hasAnyRole("AUDITOR", "ADMIN")
+                        .pathMatchers(HttpMethod.GET, "/api/v1/ecology/sources", "/api/v1/ecology/sources/{id}",
+                                "/api/v1/ecology/data-objects", "/api/v1/ecology/data-objects/{id}")
+                        .hasAnyRole("ADMIN", "DATA_STEWARD", "AUDITOR")
+                        .pathMatchers(HttpMethod.POST, "/api/v1/ecology/sources", "/api/v1/ecology/data-objects")
+                        .hasAnyRole("ADMIN", "DATA_STEWARD")
+                        .pathMatchers(HttpMethod.PATCH, "/api/v1/ecology/sources/{id}", "/api/v1/ecology/data-objects/{id}")
+                        .hasAnyRole("ADMIN", "DATA_STEWARD")
+                        .pathMatchers(HttpMethod.DELETE, "/api/v1/ecology/sources/{id}", "/api/v1/ecology/data-objects/{id}")
+                        .hasAnyRole("ADMIN", "DATA_STEWARD")
                         .pathMatchers(HttpMethod.GET,
                                 "/api/v1/data-centers", "/api/v1/data-centers/**",
                                 "/api/v1/racks", "/api/v1/racks/**",

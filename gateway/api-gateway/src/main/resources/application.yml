@@ -14,6 +14,10 @@ spring:
               uri: ${AUTH_SERVICE_URI:http://localhost:8081}
               predicates:
                 - Path=/api/v1/auth/**,/api/v1/users,/api/v1/users/**,/api/v1/roles,/api/v1/audit/auth
+            - id: ecology-service
+              uri: ${ECOLOGY_SERVICE_URI:http://localhost:8083}
+              predicates:
+                - Path=/api/v1/ecology/**
             - id: monitoring-service
               uri: ${MONITORING_SERVICE_URI:http://localhost:8082}
               predicates:
