@@ -128,6 +128,28 @@ class GatewayOpenApiIntegrationTest {
         assertThat(post.statusCode()).isEqualTo(401);
     }
 
+    @Test
+    void servesTheManualContractAndConnectsUiToItsLocalConfig() throws Exception {
+        var yamlMapper = new ObjectMapper(new com.fasterxml.jackson.dataformat.yaml.YAMLFactory());
+        JsonNode manual;
+        try (var input = new org.springframework.core.io.ClassPathResource("openapi/api-gateway.yaml").getInputStream()) {
+            manual = yamlMapper.readTree(input);
+        }
+        var mapper = new ObjectMapper();
+        assertThat(mapper.readTree(get("/v3/api-docs").body())).isEqualTo(manual);
+        assertThat(yamlMapper.readTree(get("/v3/api-docs.yaml").body())).isEqualTo(manual);
+        assertThat(manual.path("openapi").asText()).isEqualTo("3.0.3");
+        var html = get("/swagger-ui/index.html").body();
+        assertThat(html).contains("/swagger-ui/swagger-initializer.js", "/swagger-ui/swagger-ui-bundle.js")
+                .doesNotContain("https://", "http://");
+        assertThat(get("/swagger-ui/swagger-initializer.js").body())
+                .contains("configUrl: \"/v3/api-docs/swagger-config\"", "queryConfigEnabled: false")
+                .doesNotContain("petstore");
+        var config = mapper.readTree(get("/v3/api-docs/swagger-config").body());
+        assertThat(config.get("validatorUrl").isNull()).isTrue();
+        assertThat(config.path("operationsSorter").asText()).isEqualTo("alpha");
+    }
+
     private URI uri(String path) { return URI.create("http://127.0.0.1:" + port).resolve(path); }
     private HttpResponse<String> get(String path) throws Exception {
         return http.send(HttpRequest.newBuilder(uri(path)).GET().build(), HttpResponse.BodyHandlers.ofString());

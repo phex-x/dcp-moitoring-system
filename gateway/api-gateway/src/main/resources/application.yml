@@ -40,21 +40,5 @@ auth:
     public-key-location: ${AUTH_JWT_PUBLIC_KEY_FILE:file:/run/secrets/auth-jwt-public.pem}
     issuer: ${AUTH_JWT_ISSUER:dcp-auth}
     audience: ${AUTH_JWT_AUDIENCE:dcp-api}
-springdoc:
-  api-docs:
-    enabled: ${API_DOCS_ENABLED:true}
-  swagger-ui:
-    enabled: ${API_DOCS_ENABLED:true}
-    disable-swagger-default-url: true
-    operations-sorter: alpha
-    tags-sorter: alpha
-    urls:
-      - name: api-gateway
-        url: /v3/api-docs
-      - name: auth-service
-        url: /v3/api-docs/auth-service
-      - name: monitoring-service
-        url: /v3/api-docs/monitoring-service
-      - name: ecology-service
-        url: /v3/api-docs/ecology-service
-    urls-primary-name: auth-service
+docs:
+  enabled: ${API_DOCS_ENABLED:true}
