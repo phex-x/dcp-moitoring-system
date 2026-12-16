@@ -7,7 +7,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MockMvc;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
+import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import java.util.HashSet;
+import java.util.Set;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -15,15 +19,30 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AuthOpenApiTest extends AbstractAuthOpenApiTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
+    @Autowired @org.springframework.beans.factory.annotation.Qualifier("requestMappingHandlerMapping") RequestMappingHandlerMapping mappings;
 
     @Test
     void documentsActualOperationsSchemasAndSecurityWithoutOpeningBusinessApi() throws Exception {
         var result = mvc.perform(get("/v3/api-docs")).andExpect(status().isOk()).andReturn();
         JsonNode api = json.readTree(result.getResponse().getContentAsByteArray());
-        assertThatCode(() -> io.swagger.v3.core.util.Json31.mapper().readValue(
-                result.getResponse().getContentAsByteArray(), io.swagger.v3.oas.models.OpenAPI.class))
-                .as("Опубликованную спецификацию должен читать OpenAPI-клиент")
-                .doesNotThrowAnyException();
+        try (var source = new ClassPathResource("openapi/auth-service.yaml").getInputStream()) {
+            assertThat(api).isEqualTo(new ObjectMapper(new YAMLFactory()).readTree(source));
+        }
+        assertThat(api.path("openapi").asText()).isEqualTo("3.0.3");
+        Set<String> implemented = new HashSet<>();
+        mappings.getHandlerMethods().forEach((mapping, handler) -> {
+            mapping.getPatternValues().stream().filter(path -> path.startsWith("/api/v1/"))
+                    .forEach(path -> mapping.getMethodsCondition().getMethods().forEach(method ->
+                            implemented.add(method.name().toLowerCase() + " " + path)));
+        });
+        Set<String> documented = new HashSet<>();
+        Set<String> operationIds = new HashSet<>();
+        api.path("paths").fields().forEachRemaining(path -> path.getValue().fields().forEachRemaining(operation -> {
+            documented.add(operation.getKey() + " " + path.getKey());
+            assertThat(operationIds.add(operation.getValue().path("operationId").asText())).isTrue();
+        }));
+        assertThat(documented).containsExactlyInAnyOrderElementsOf(implemented);
+        verifyReferences(api, api);
         assertThat(api.at("/info/title").asText()).isEqualTo("Auth Service API");
         assertThat(api.at("/components/securitySchemes/bearerAuth/scheme").asText()).isEqualTo("bearer");
         int operations = 0;
@@ -59,7 +78,7 @@ class AuthOpenApiTest extends AbstractAuthOpenApiTest {
                 .andReturn().getResponse().getContentAsByteArray();
         var document = mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsByteArray();
-        var yamlTree = io.swagger.v3.core.util.Yaml31.mapper().readTree(yaml);
+        var yamlTree = new ObjectMapper(new YAMLFactory()).readTree(yaml);
         var jsonTree = json.readTree(document);
         assertThat(yamlTree.path("paths")).isEqualTo(jsonTree.path("paths"));
         assertThat(yamlTree.path("components")).isEqualTo(jsonTree.path("components"));
@@ -68,8 +87,21 @@ class AuthOpenApiTest extends AbstractAuthOpenApiTest {
         mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Swagger UI")));
         mvc.perform(get("/swagger-ui/swagger-ui-bundle.js")).andExpect(status().isOk());
+        mvc.perform(get("/swagger-ui/swagger-ui.css")).andExpect(status().isOk());
+        mvc.perform(get("/swagger-ui/swagger-initializer.js")).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("configUrl: '/v3/api-docs/swagger-config'")));
+        mvc.perform(get("/webjars/swagger-ui/5.32.14/swagger-ui-bundle.js")).andExpect(status().isUnauthorized());
         mvc.perform(get("/v3/api-docs/swagger-config")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.url").value("/v3/api-docs"));
+    }
+
+    private static void verifyReferences(JsonNode node, JsonNode root) {
+        if (node.has("$ref")) {
+            String ref = node.path("$ref").asText();
+            assertThat(ref).startsWith("#/");
+            assertThat(root.at(ref.substring(1)).isMissingNode()).as(ref).isFalse();
+        }
+        node.elements().forEachRemaining(child -> verifyReferences(child, root));
     }
 
     private static String pointer(String path) { return path.replace("/", "~1"); }

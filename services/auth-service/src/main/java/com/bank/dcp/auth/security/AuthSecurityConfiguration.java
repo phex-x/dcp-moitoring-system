@@ -126,8 +126,7 @@ public class AuthSecurityConfiguration {
             Converter<Jwt, ? extends AbstractAuthenticationToken> jwtAuthenticationConverter,
             RedisRateLimitFilter rateLimitFilter,
             ProblemDetailWriter problemDetailWriter,
-            @Value("${springdoc.api-docs.enabled:true}") boolean apiDocsEnabled,
-            @Value("${springdoc.swagger-ui.enabled:true}") boolean swaggerUiEnabled) throws Exception {
+            @Value("${docs.enabled:true}") boolean docsEnabled) throws Exception {
         http.csrf(AbstractHttpConfigurer::disable)
                 .cors(Customizer.withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -135,7 +134,7 @@ public class AuthSecurityConfiguration {
                         .requestMatchers(HttpMethod.GET, "/swagger-ui.html", "/swagger-ui/**",
                                 "/v3/api-docs", "/v3/api-docs.yaml", "/v3/api-docs/swagger-config")
                         .access((authentication, context) -> new org.springframework.security.authorization.AuthorizationDecision(
-                                apiDocsEnabled && swaggerUiEnabled))
+                                docsEnabled))
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh").permitAll()
