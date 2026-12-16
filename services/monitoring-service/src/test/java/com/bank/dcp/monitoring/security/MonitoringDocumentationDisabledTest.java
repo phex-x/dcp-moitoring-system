@@ -28,10 +28,17 @@ class MonitoringDocumentationDisabledTest {
     @Autowired TestRestTemplate http;
 
     @Test
-    void disablesSpecUiConfigurationAndStaticResources() {
+    void disablesSpecUiConfigurationAndStaticResources() throws Exception {
         for (String path : new String[]{"/v3/api-docs", "/v3/api-docs.yaml", "/v3/api-docs/swagger-config",
-                "/swagger-ui.html", "/swagger-ui/index.html", "/swagger-ui/swagger-ui-bundle.js"}) {
+                "/swagger-ui.html", "/swagger-ui/index.html", "/swagger-ui/swagger-ui-bundle.js",
+                "/swagger-ui/swagger-initializer.js", "/webjars/swagger-ui/5.32.14/swagger-ui-bundle.js"}) {
             assertThat(http.getForEntity(path, String.class).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+            var headers = new org.springframework.http.HttpHeaders();
+            headers.setBearerAuth(MonitoringApplicationIntegrationTest.accessToken());
+            assertThat(http.exchange(path, org.springframework.http.HttpMethod.GET,
+                    new org.springframework.http.HttpEntity<>(headers), String.class).getStatusCode())
+                    .as("Документация выключена и для авторизованного пользователя: %s", path)
+                    .isEqualTo(HttpStatus.FORBIDDEN);
         }
         assertThat(http.getForEntity("/api/v1/data-centers", String.class).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     }

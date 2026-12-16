@@ -30,15 +30,8 @@ auth:
     issuer: ${AUTH_JWT_ISSUER:dcp-auth}
     audience: ${AUTH_JWT_AUDIENCE:dcp-api}
 
-springdoc:
-  api-docs:
-    enabled: ${API_DOCS_ENABLED:true}
-  swagger-ui:
-    enabled: ${API_DOCS_ENABLED:true}
-    disable-swagger-default-url: true
-    operations-sorter: alpha
-    tags-sorter: alpha
-  override-with-generic-response: false
+docs:
+  enabled: ${API_DOCS_ENABLED:true}
 
 monitoring:
   collector:
