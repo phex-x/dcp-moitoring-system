@@ -1288,7 +1288,6 @@ components:
           example: operator@example.test
           maxLength: 254
           minLength: 0
-          pattern: (?s).*\S.*
           nullable: true
         firstName:
           type: string
@@ -1296,7 +1295,6 @@ components:
           example: Иван
           maxLength: 100
           minLength: 0
-          pattern: (?s).*\S.*
           nullable: true
         lastName:
           type: string
@@ -1304,7 +1302,6 @@ components:
           example: Иванов
           maxLength: 100
           minLength: 0
-          pattern: (?s).*\S.*
           nullable: true
     PageResponseUserResponse:
       type: object
