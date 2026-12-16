@@ -34,6 +34,7 @@ import static org.assertj.core.api.Assertions.*;
 class GatewayApplicationIntegrationTest {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final HttpServer DOWNSTREAM;
+    private static final HttpServer ECOLOGY_DOWNSTREAM;
     private static final KeyPair KEYS;
     private static final Path PUBLIC_KEY;
     static {
@@ -59,6 +60,15 @@ class GatewayApplicationIntegrationTest {
                 try (var output = exchange.getResponseBody()) { output.write(body); }
             });
             DOWNSTREAM.start();
+            ECOLOGY_DOWNSTREAM = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            ECOLOGY_DOWNSTREAM.createContext("/", exchange -> {
+                byte[] body = JSON.writeValueAsBytes(java.util.Map.of("backend", "ecology",
+                        "path", exchange.getRequestURI().toString()));
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, body.length);
+                try (var output = exchange.getResponseBody()) { output.write(body); }
+            });
+            ECOLOGY_DOWNSTREAM.start();
         } catch (Exception exception) { throw new ExceptionInInitializerError(exception); }
     }
 
@@ -67,6 +77,7 @@ class GatewayApplicationIntegrationTest {
         registry.add("auth.jwt.public-key-location", () -> PUBLIC_KEY.toUri().toString());
         registry.add("AUTH_SERVICE_URI", () -> "http://127.0.0.1:" + DOWNSTREAM.getAddress().getPort());
         registry.add("MONITORING_SERVICE_URI", () -> "http://127.0.0.1:" + DOWNSTREAM.getAddress().getPort());
+        registry.add("ECOLOGY_SERVICE_URI", () -> "http://127.0.0.1:" + ECOLOGY_DOWNSTREAM.getAddress().getPort());
         registry.add("FRONTEND_ORIGIN", () -> "http://localhost:5173");
     }
 
@@ -74,7 +85,7 @@ class GatewayApplicationIntegrationTest {
     private final HttpClient http = HttpClient.newHttpClient();
 
     @AfterAll
-    static void stopDownstream() { DOWNSTREAM.stop(0); }
+    static void stopDownstream() { DOWNSTREAM.stop(0); ECOLOGY_DOWNSTREAM.stop(0); }
 
     @Test
     void realGatewayRoutesBearerAndReplacesSpoofedHeaders() throws Exception {
@@ -133,6 +144,24 @@ class GatewayApplicationIntegrationTest {
                 .POST(HttpRequest.BodyPublishers.ofString("{}")));
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(header(JSON.readTree(response.body()), "Idempotency-Key")).isEqualTo("measurement-import-1");
+    }
+
+    @Test
+    void ecologyNamespaceRoutesToItsOwnBackendAndLeavesMonitoringSourcesUnchanged() throws Exception {
+        String path = "/api/v1/ecology/data-objects?includeInactive=true&size=7";
+        var catalog = send(HttpRequest.newBuilder(uri(path))
+                .header("Authorization", "Bearer " + token("DATA_STEWARD")).GET());
+        assertThat(catalog.statusCode()).isEqualTo(200);
+        JsonNode body = JSON.readTree(catalog.body());
+        assertThat(body.path("backend").asText()).isEqualTo("ecology");
+        assertThat(body.path("path").asText()).isEqualTo(path);
+        var monitoring = send(HttpRequest.newBuilder(uri("/api/v1/sources"))
+                .header("Authorization", "Bearer " + token("STORAGE_ADMIN")).GET());
+        assertThat(monitoring.statusCode()).isEqualTo(200);
+        assertThat(JSON.readTree(monitoring.body()).has("backend")).isFalse();
+        var forbidden = send(HttpRequest.newBuilder(uri("/api/v1/ecology/sources"))
+                .header("Authorization", "Bearer " + token("STORAGE_ADMIN")).GET());
+        assertThat(forbidden.statusCode()).isEqualTo(403);
     }
 
     private URI uri(String path) { return URI.create("http://127.0.0.1:" + port + path); }
