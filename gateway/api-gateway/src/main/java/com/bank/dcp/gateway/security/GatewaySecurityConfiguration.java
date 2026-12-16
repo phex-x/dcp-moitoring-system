@@ -87,7 +87,7 @@ public class GatewaySecurityConfiguration {
             ServerHttpSecurity http,
             Converter<Jwt, Mono<AbstractAuthenticationToken>> jwtAuthenticationConverter,
             ObjectMapper objectMapper,
-            @Value("${springdoc.api-docs.enabled:true}") boolean apiDocsEnabled) {
+            @Value("${docs.enabled:true}") boolean apiDocsEnabled) {
         ServerAuthenticationEntryPoint authenticationEntryPoint = (exchange, exception) ->
                 writeProblem(objectMapper, exchange, HttpStatus.UNAUTHORIZED, "AUTHENTICATION_ERROR", "Authentication required");
         ServerAccessDeniedHandler accessDeniedHandler = (exchange, exception) ->

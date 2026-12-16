@@ -20,7 +20,7 @@ class EcologyOpenApiDisabledTest {
     void disablingDocumentationRemovesUiAndSpecs() throws Exception {
         for (String path : List.of("/swagger-ui.html", "/swagger-ui/index.html",
                 "/swagger-ui/swagger-ui-bundle.js", "/webjars/swagger-ui/index.html",
-                "/webjars/swagger-ui/swagger-ui.css", "/v3/api-docs", "/v3/api-docs.yaml", "/v3/api-docs/swagger-config")) {
+                "/webjars/swagger-ui/swagger-ui.css", "/webjars/swagger-ui/5.32.14/swagger-ui-bundle.js", "/v3/api-docs", "/v3/api-docs.yaml", "/v3/api-docs/swagger-config")) {
             var response = http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
                     .GET().build(), HttpResponse.BodyHandlers.ofString());
             assertThat(response.statusCode()).as(path).isEqualTo(404);

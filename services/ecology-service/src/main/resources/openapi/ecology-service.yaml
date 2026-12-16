@@ -1,0 +1,9 @@
+openapi: 3.0.3
+info:
+  title: DCP Ecology API
+  version: v1
+  description: Каркас сервиса экологического анализа. Бизнес API пока не реализован; каталог оборудования и экологические расчёты будут добавлены отдельно.
+servers:
+  - url: /
+paths: {}
+components: {}
