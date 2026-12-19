@@ -19,6 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -79,6 +81,7 @@ public class DashboardService {
             DashboardInterval interval
     ) {
         validatePeriod(from, to);
+        validateSeriesWindow(from, to, interval);
         getDataCenterById(dataCenterId);
 
         return measurementRepository.getDashboardSeries(
@@ -139,8 +142,22 @@ public class DashboardService {
     }
 
     private void validatePeriod(Instant from, Instant to) {
-        if (Objects.isNull(from) || Objects.isNull(to) || from.isAfter(to)) {
+        if (Objects.isNull(from) || Objects.isNull(to) || from.isAfter(to)
+                || Duration.between(from, to).compareTo(Duration.ofDays(366)) > 0) {
             throw new InvalidRequestException(Constants.Messages.INVALID_TIME_RANGE);
+        }
+    }
+
+    private void validateSeriesWindow(Instant from, Instant to, DashboardInterval interval) {
+        if (interval == null) {
+            throw new InvalidRequestException("Некорректный интервал dashboard");
+        }
+        ChronoUnit unit = interval == DashboardInterval.HOUR ? ChronoUnit.HOURS : ChronoUnit.DAYS;
+        try {
+            long buckets = Math.addExact(unit.between(from.truncatedTo(unit), to.truncatedTo(unit)), 1);
+            if (buckets > 1000) throw new InvalidRequestException("Dashboard допускает максимум 1000 интервалов");
+        } catch (java.time.DateTimeException | ArithmeticException exception) {
+            throw new InvalidRequestException("Некорректный период dashboard");
         }
     }
 

@@ -2,77 +2,107 @@ package com.bank.dcp.monitoring.common;
 
 import com.bank.dcp.monitoring.common.exception.BusinessRuleViolationException;
 import com.bank.dcp.monitoring.common.exception.InvalidRequestException;
-import com.bank.dcp.monitoring.common.exception.ResourceNotFoundException;
 import com.bank.dcp.monitoring.common.exception.ResourceConflictException;
+import com.bank.dcp.monitoring.common.exception.ResourceNotFoundException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.ConstraintViolationException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
-import org.springframework.context.MessageSource;
-import org.springframework.context.i18n.LocaleContextHolder;
-import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.BindException;
+import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import lombok.RequiredArgsConstructor;
-import java.net.URI;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
-@RequiredArgsConstructor
 public class MonitoringExceptionHandler {
-    private final MessageSource messageSource;
+    private static final Logger LOG = LoggerFactory.getLogger(MonitoringExceptionHandler.class);
 
     @ExceptionHandler(ResourceNotFoundException.class)
-    ResponseEntity<ProblemDetail> notFound(ResourceNotFoundException exception) {
-        return problem(HttpStatus.NOT_FOUND, Constants.Messages.NOT_FOUND, exception.getMessage());
+    public ResponseEntity<ProblemDetail> notFound(ResourceNotFoundException exception, HttpServletRequest request) {
+        return problem(HttpStatus.NOT_FOUND, "NOT_FOUND", exception.getMessage(), request, List.of());
     }
 
-    @ExceptionHandler({InvalidRequestException.class, MethodArgumentNotValidException.class,
-            org.springframework.validation.BindException.class,
-            org.springframework.http.converter.HttpMessageNotReadableException.class,
-            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,
-            org.springframework.web.method.annotation.HandlerMethodValidationException.class})
-    ResponseEntity<ProblemDetail> invalidRequest(Exception exception) {
-        ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, exception.getMessage());
-        detail.setTitle(message(Constants.Messages.VALIDATION_FAILED));
-        detail.setType(URI.create("about:blank"));
-        detail.setProperty("code", Constants.Messages.VALIDATION_ERROR);
-        if (exception instanceof MethodArgumentNotValidException validationException) {
-            Map<String, String> fields = new LinkedHashMap<>();
-            validationException.getBindingResult().getFieldErrors().forEach(error -> fields.putIfAbsent(error.getField(), error.getDefaultMessage()));
-            detail.setProperty("fields", fields);
+    @ExceptionHandler({InvalidRequestException.class, BindException.class, HttpMessageNotReadableException.class,
+            MethodArgumentTypeMismatchException.class, HandlerMethodValidationException.class,
+            MissingServletRequestParameterException.class, ConstraintViolationException.class})
+    public ResponseEntity<ProblemDetail> invalidRequest(Exception exception, HttpServletRequest request) {
+        List<Map<String, String>> details = new ArrayList<>();
+        if (exception instanceof BindException binding) {
+            binding.getBindingResult().getFieldErrors().forEach(error -> details.add(Map.of(
+                    "field", error.getField(), "message", error.isBindingFailure() || error.getDefaultMessage() == null
+                            ? "Некорректное значение" : error.getDefaultMessage())));
         }
-        return ResponseEntity.badRequest().body(detail);
+        return problem(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Некорректные поля или параметры запроса", request, details);
     }
 
     @ExceptionHandler(BusinessRuleViolationException.class)
-    ResponseEntity<ProblemDetail> businessRuleViolation(BusinessRuleViolationException exception) {
-        return problem(HttpStatus.UNPROCESSABLE_ENTITY, Constants.Messages.BUSINESS_RULE_VIOLATION, exception.getMessage());
+    public ResponseEntity<ProblemDetail> businessRuleViolation(BusinessRuleViolationException exception, HttpServletRequest request) {
+        return problem(HttpStatus.UNPROCESSABLE_ENTITY, "BUSINESS_RULE_VIOLATION", exception.getMessage(), request, List.of());
     }
 
-    @ExceptionHandler(DataIntegrityViolationException.class)
-    ResponseEntity<ProblemDetail> conflict(DataIntegrityViolationException exception) {
-        return problem(
-                HttpStatus.CONFLICT,
-                Constants.Messages.RESOURCE_CONFLICT,
-                message(Constants.Messages.DUPLICATE_RESOURCE)
-        );
+    @ExceptionHandler({DataIntegrityViolationException.class, ResourceConflictException.class})
+    public ResponseEntity<ProblemDetail> conflict(Exception exception, HttpServletRequest request) {
+        return problem(HttpStatus.CONFLICT, "RESOURCE_CONFLICT", "Конфликт данных ресурса", request, List.of());
     }
 
-    @ExceptionHandler(ResourceConflictException.class)
-    ResponseEntity<ProblemDetail> resourceConflict(ResourceConflictException exception) {
-        return problem(HttpStatus.CONFLICT, Constants.Messages.RESOURCE_CONFLICT, exception.getMessage());
+    @ExceptionHandler(DataAccessResourceFailureException.class)
+    public ResponseEntity<ProblemDetail> unavailable(HttpServletRequest request) {
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, "DEPENDENCY_UNAVAILABLE", "База данных временно недоступна", request, List.of());
     }
 
-    private ResponseEntity<ProblemDetail> problem(HttpStatus status, String code, String message) {
-        ProblemDetail detail = ProblemDetail.forStatusAndDetail(status, message);
-        detail.setType(URI.create("about:blank"));
-        detail.setProperty("code", code);
-        return ResponseEntity.status(status).body(detail);
+    @ExceptionHandler(CannotCreateTransactionException.class)
+    public ResponseEntity<ProblemDetail> transactionUnavailable(CannotCreateTransactionException exception, HttpServletRequest request) {
+        Throwable cause=exception;
+        for (int depth=0; cause!=null && depth<16; depth++, cause=cause.getCause()) {
+            if (cause instanceof DataAccessResourceFailureException
+                    || cause instanceof java.sql.SQLTransientConnectionException
+                    || cause instanceof java.sql.SQLNonTransientConnectionException
+                    || cause instanceof org.hibernate.exception.JDBCConnectionException) return unavailable(request);
+        }
+        return unexpected(exception,request);
     }
 
-    private String message(String code) {
-        return messageSource.getMessage(code, null, LocaleContextHolder.getLocale());
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ProblemDetail> methodNotAllowed(HttpServletRequest request) {
+        return problem(HttpStatus.METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED", "Метод не поддерживается", request, List.of());
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ProblemDetail> unsupportedMedia(HttpServletRequest request) {
+        return problem(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE", "Тип содержимого не поддерживается", request, List.of());
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ProblemDetail> missingResource(HttpServletRequest request) {
+        return problem(HttpStatus.NOT_FOUND, "NOT_FOUND", "Ресурс не найден", request, List.of());
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ProblemDetail> unexpected(Exception exception, HttpServletRequest request) {
+        LOG.error("Unexpected Monitoring error, traceId={}", MonitoringProblems.requestId(request), exception);
+        return problem(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Внутренняя ошибка сервиса", request, List.of());
+    }
+
+    private ResponseEntity<ProblemDetail> problem(HttpStatus status, String code, String message,
+            HttpServletRequest request, List<Map<String, String>> details) {
+        ProblemDetail detail = MonitoringProblems.create(request, status, code, message, details);
+        return ResponseEntity.status(status).contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .header("X-Request-Id", MonitoringProblems.requestId(request)).body(detail);
     }
 }
