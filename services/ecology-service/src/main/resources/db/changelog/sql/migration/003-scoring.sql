@@ -1,0 +1,7 @@
+CREATE TABLE storage_cost_profiles (id uuid PRIMARY KEY, created_at timestamptz NOT NULL, document jsonb NOT NULL CHECK(jsonb_typeof(document)='object'));
+CREATE TABLE energy_factors (id uuid PRIMARY KEY, created_at timestamptz NOT NULL, document jsonb NOT NULL CHECK(jsonb_typeof(document)='object'));
+CREATE TABLE ecology_metric_snapshots (id uuid PRIMARY KEY, analysis_run_id uuid NOT NULL UNIQUE REFERENCES analysis_runs(id) ON DELETE RESTRICT, source_id uuid REFERENCES data_sources(id) ON DELETE RESTRICT, created_at timestamptz NOT NULL, document jsonb NOT NULL CHECK(jsonb_typeof(document)='object'));
+CREATE INDEX idx_ecology_metrics_scope_time ON ecology_metric_snapshots(source_id,created_at DESC,id);
+CREATE TABLE ecology_indexes (id uuid PRIMARY KEY, snapshot_id uuid NOT NULL UNIQUE REFERENCES ecology_metric_snapshots(id) ON DELETE RESTRICT, document jsonb NOT NULL CHECK(jsonb_typeof(document)='object'));
+CREATE TABLE recommendations (id uuid PRIMARY KEY, snapshot_id uuid NOT NULL REFERENCES ecology_metric_snapshots(id) ON DELETE RESTRICT, object_id uuid NOT NULL REFERENCES data_objects(id) ON DELETE RESTRICT, status varchar(20) NOT NULL CHECK(status IN ('OPEN','APPLIED')), created_at timestamptz NOT NULL, resolved_at timestamptz, document jsonb NOT NULL CHECK(jsonb_typeof(document)='object'), UNIQUE(snapshot_id,object_id));
+CREATE INDEX idx_recommendations_snapshot ON recommendations(snapshot_id,created_at,id);
