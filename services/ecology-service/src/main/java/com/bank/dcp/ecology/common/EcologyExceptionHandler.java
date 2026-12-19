@@ -35,7 +35,8 @@ public class EcologyExceptionHandler {
         List<Map<String, String>> details = new ArrayList<>();
         if (exception instanceof BindException binding) {
             binding.getBindingResult().getFieldErrors().forEach(error -> details.add(Map.of(
-                    "field", error.getField(), "message", error.getDefaultMessage() == null ? "Некорректное значение" : error.getDefaultMessage())));
+                    "field", error.getField(), "message", error.isBindingFailure() || error.getDefaultMessage() == null
+                            ? "Некорректное значение" : error.getDefaultMessage())));
         }
         String message = exception instanceof InvalidRequestException ? exception.getMessage() : "Некорректные поля или параметры запроса";
         return problem(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", message, request, details);
