@@ -35,7 +35,7 @@ class EcologyOpenApiIntegrationTest extends AbstractEcologyIntegrationTest {
                 .filter(path -> path.startsWith("/api/v1/ecology/"))
                 .forEach(path -> mapping.getMethodsCondition().getMethods()
                         .forEach(method -> actual.add(method.name() + " " + path))));
-        assertThat(operations).hasSize(10).isEqualTo(actual);
+        assertThat(operations).hasSize(34).isEqualTo(actual);
         assertThat(ids).doesNotContain("");
         validateReferences(document, document);
         mvc.perform(get("/api/v1/ecology/sources")).andExpect(status().isUnauthorized());
