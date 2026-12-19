@@ -20,6 +20,7 @@ spring:
   jackson:
     deserialization:
       fail-on-unknown-properties: true
+      fail-on-numbers-for-enums: true
       accept-float-as-int: false
     mapper:
       allow-coercion-of-scalars: false
