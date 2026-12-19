@@ -28,3 +28,5 @@ Health: `/actuator/health`. Контракты: [Auth/RBAC](docs/specs/auth-rbac
 Разработчики поддерживают OpenAPI YAML вручную в `src/main/resources/openapi/<имя-сервиса>.yaml`; изменения HTTP API и YAML входят в один PR. Генерации из Java и Swagger-аннотаций нет. Каждый сервис публикует Swagger UI на `/swagger-ui.html`, OpenAPI JSON на `/v3/api-docs` и YAML на `/v3/api-docs.yaml`. На Gateway доступен выбор документации всех сервисов. Адреса, запуск, авторизация и отключение описаны в [инструкции Swagger](docs/runbooks/swagger.md).
 
 Доработки Monitoring: [расписание, импорт без дублей и агрегаты](docs/runbooks/monitoring-completion.md). Расписание включается явно; CI остаётся отдельной задачей. Ручной каталог Ecology описан в [контракте](docs/specs/ecology-catalog.md) и [инструкции](docs/runbooks/ecology-catalog.md).
+
+Анализ метаданных, индекс и оценки хранения: [инструкция Ecology](docs/runbooks/ecology-analysis.md). Метод metadata-v1, неизменяемые снимки, ручные коэффициенты и рекомендации с отметкой применения.

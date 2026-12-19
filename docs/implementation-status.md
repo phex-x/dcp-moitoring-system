@@ -29,8 +29,8 @@
 | Этап | Результат и зависимости |
 | --- | --- |
 | 1. Kafka | Outbox в одной транзакции с measurement, publisher/retry, envelope/versioning/topics, идемпотентный consumer и DLT. Сейчас есть только таблица/model/repository outbox; события не публикуются |
-| 2. Ecology analysis | Дубликаты/версии, dark/stale data, quality; четыре группы метрик |
-| 3. Index и рекомендации | Версионируемые веса/формулы, snapshots/history, cost/energy factors, расчёт хранения/экономии, рекомендации/отчёты |
+| Анализ Ecology | Реализован ручной анализ метаданных: дубликаты/версии, dark/stale, METADATA quality и четыре группы метрик; [запуск](runbooks/ecology-analysis.md) |
+| Индекс и рекомендации | Реализованы metadata-v1, веса/бюджет, snapshots/history, cost/energy profiles, оценки хранения/экономии, рекомендации и отчёт |
 | 4. Retention и аудит | Policies/candidates, согласование, выполнение и before/after audit на основе каталога и identity |
 | 5. React | Клиент ещё не создан: login, infrastructure, measurements/charts, catalog/analysis/retention/audit/admin |
 | 6. Демонстрационный стенд | Повторяемый seed, запуск приложений с инфраструктурой, резервное копирование/восстановление с checksum, демонстрация сквозного сценария |
@@ -43,3 +43,5 @@
 - Реальные dashboard endpoints имеют вид `/dashboard/data-centers/{id}/summary`, `/power-energy-series`, `/server-status`; PDF перечисляет overview/power/energy/server-health. Текущие пути описаны в [API dashboard](api/monitoring-dashboard.md); менять их при завершении Auth не требуется.
 - В проекте Java 21 / Spring Boot 3.5.16 / PostgreSQL 17 / Kafka 4.1.1. В PDF предлагаются более новые версии; обновление стека следует оформлять отдельной задачей с проверкой совместимости.
 - Kafka, backup/restore, анализ Ecology и React ещё не образуют рабочий сквозной сценарий; готовый ручной каталог не означает готовность всего MVP.
+
+Этап анализа работает по ручным метаданным, без чтения контента и Kafka. Запрос ограничен5000объектами; unknown inputs дают null. Каталожная сортировка qualityScore не добавлена: доступна сортировка snapshot-scoped `/quality/results`. Рекомендация APPLIED — отметка, не удаление и не измеренный эффект.
