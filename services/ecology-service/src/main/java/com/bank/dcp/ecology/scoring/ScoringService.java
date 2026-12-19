@@ -4,6 +4,7 @@ import com.bank.dcp.ecology.analytics.AnalysisService;
 import com.bank.dcp.ecology.analytics.AnalysisModels.AnalysisRequest;
 import com.bank.dcp.ecology.common.PageResponse;
 import com.bank.dcp.ecology.common.exception.*;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -52,16 +53,15 @@ public class ScoringService {
         BigDecimal total = number(document, "totalBytes");
         BigDecimal before = previous == null ? null : number(previous, "totalBytes");
         put(metric, "growthBytes", total == null || before == null ? null : total.subtract(before));
-        BigDecimal months = BigDecimal.valueOf(Duration.between(request.periodStart(), request.periodEnd()).getSeconds())
-                .add(BigDecimal.valueOf(Duration.between(request.periodStart(), request.periodEnd()).getNano(), 9))
-                .divide(new BigDecimal("2592000"), 18, RoundingMode.HALF_UP);
+        BigDecimal durationSeconds = BigDecimal.valueOf(Duration.between(request.periodStart(), request.periodEnd()).getSeconds())
+                .add(BigDecimal.valueOf(Duration.between(request.periodStart(), request.periodEnd()).getNano(), 9));
         BigDecimal price = cost == null ? null : number(cost, "costPerGbMonth");
         BigDecimal energy = factor == null ? null : number(factor, "energyKwhPerGbMonth");
-        put(metric, "estimatedStorageCost", estimate(total, price, months));
-        put(metric, "estimatedStorageEnergyKwh", estimate(total, energy, months));
-        put(metric, "duplicateEnergyKwh", estimate(number(document, "duplicateBytes"), energy, months));
-        put(metric, "potentialSavingsCost", estimate(number(document, "reclaimableBytes"), price, months));
-        put(metric, "potentialSavingsEnergyKwh", estimate(number(document, "reclaimableBytes"), energy, months));
+        put(metric, "estimatedStorageCost", estimate(total, price, durationSeconds));
+        put(metric, "estimatedStorageEnergyKwh", estimate(total, energy, durationSeconds));
+        put(metric, "duplicateEnergyKwh", estimate(number(document, "duplicateBytes"), energy, durationSeconds));
+        put(metric, "potentialSavingsCost", estimate(number(document, "reclaimableBytes"), price, durationSeconds));
+        put(metric, "potentialSavingsEnergyKwh", estimate(number(document, "reclaimableBytes"), energy, durationSeconds));
         put(metric, "currency", cost == null ? null : cost.path("currency").asText());
         put(metric, "costProfileId", request.costProfileId()); put(metric, "energyFactorId", request.energyFactorId());
         put(metric, "costProfile", cost); put(metric, "energyFactor", factor);
@@ -77,6 +77,8 @@ public class ScoringService {
         Set<String> expired = ids(document.path("expiredObjectIds"));
         Map<String, JsonNode> objects = new HashMap<>();
         document.path("objects").forEach(object -> objects.put(object.path("id").asText(), object));
+        BigDecimal remainingCost = number(metric, "potentialSavingsCost");
+        BigDecimal remainingEnergy = number(metric, "potentialSavingsEnergyKwh");
         for (String id : new TreeSet<>(ids(document.path("reclaimableObjectIds")))) {
             JsonNode object = objects.get(id);
             if (object == null) throw new BusinessRuleViolationException("Некорректный снимок анализа");
@@ -88,8 +90,14 @@ public class ScoringService {
             recommendation.put("title", "Проверить возможность освобождения хранения");
             recommendation.put("description", "Оценка по метаданным. Перед изменением данных требуется проверка владельцем.");
             put(recommendation, "estimatedFreeBytes", number(object, "sizeBytes"));
-            put(recommendation, "estimatedCostReduction", estimate(number(object, "sizeBytes"), price, months));
-            put(recommendation, "estimatedEnergyKwhReduction", estimate(number(object, "sizeBytes"), energy, months));
+            // Индивидуальное округление HALF_UP ограничено округлённым бюджетом объединения.
+            // Порядок objectId ASC делает распределение остатка воспроизводимым.
+            BigDecimal costReduction = allocate(estimate(number(object, "sizeBytes"), price, durationSeconds), remainingCost);
+            BigDecimal energyReduction = allocate(estimate(number(object, "sizeBytes"), energy, durationSeconds), remainingEnergy);
+            put(recommendation, "estimatedCostReduction", costReduction);
+            put(recommendation, "estimatedEnergyKwhReduction", energyReduction);
+            if (remainingCost != null && costReduction != null) remainingCost = remainingCost.subtract(costReduction);
+            if (remainingEnergy != null && energyReduction != null) remainingEnergy = remainingEnergy.subtract(energyReduction);
             recommendation.put("priority", type.equals("STALE_REVIEW") ? "MEDIUM" : "HIGH");
             recommendation.put("status", "OPEN"); recommendation.put("createdAt", now.toString()); recommendation.putNull("resolvedAt");
             jdbc.update("insert into recommendations(id,snapshot_id,object_id,status,created_at,document) values (?,?,?,'OPEN',?,?::jsonb)",
@@ -237,8 +245,11 @@ public class ScoringService {
     private static void coefficient(BigDecimal value) { if(value==null||value.signum()<0||value.compareTo(new BigDecimal("1000000000"))>0||value.scale()>8)throw invalid(); }
     private static String text(String value,int max) { if(value==null||value.strip().isEmpty()||value.strip().length()>max)throw invalid(); return value.strip(); }
     private static BigDecimal inverse(BigDecimal rate) { return rate==null?null:HUNDRED.multiply(BigDecimal.ONE.subtract(rate)); }
-    static BigDecimal estimate(BigDecimal bytes,BigDecimal coefficient,BigDecimal months) {
-        return bytes==null||coefficient==null?null:bytes.multiply(coefficient).multiply(months).divide(new BigDecimal("1000000000"),6,RoundingMode.HALF_UP);
+    private static BigDecimal allocate(BigDecimal estimate, BigDecimal remaining) {
+        return estimate == null || remaining == null ? estimate : estimate.min(remaining.max(BigDecimal.ZERO));
+    }
+    static BigDecimal estimate(BigDecimal bytes,BigDecimal coefficient,BigDecimal durationSeconds) {
+        return bytes==null||coefficient==null?null:bytes.multiply(coefficient).multiply(durationSeconds).divide(new BigDecimal("2592000000000000"),6,RoundingMode.HALF_UP);
     }
     private static BigDecimal number(JsonNode node,String field) { JsonNode n=node.path(field); return n.isNumber()?n.decimalValue():null; }
     private static Set<String> ids(JsonNode values) { Set<String> result=new HashSet<>(); values.forEach(v->result.add(v.asText())); return result; }
@@ -246,7 +257,7 @@ public class ScoringService {
         if(value==null)target.putNull(field); else if(value instanceof JsonNode n)target.set(field,n.deepCopy());
         else if(value instanceof BigDecimal d)target.put(field,d); else target.put(field,value.toString());
     }
-    private JsonNode read(String value) { try{return json.readTree(value);}catch(Exception e){throw new IllegalStateException("Не удалось прочитать сохранённый снимок",e);} }
+    private JsonNode read(String value) { try{return json.reader().with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).readTree(value);}catch(Exception e){throw new IllegalStateException("Не удалось прочитать сохранённый снимок",e);} }
     private static void page(int page,int size) {if(page<0||size<1||size>100)throw invalid();}
     private static PageResponse<JsonNode> response(List<JsonNode> items,int page,int size,long count) {return new PageResponse<>(items,page,size,count,(int)((count+size-1)/size));}
     private static InvalidRequestException invalid(){return new InvalidRequestException("Некорректные параметры расчёта Ecology");}
