@@ -44,3 +44,14 @@ databaseChangeLog:
             relativeToChangelogFile: true
             splitStatements: true
             stripComments: true
+  - changeSet:
+      id: 004-outbox
+      author: dcp
+      changes:
+        - sqlFile:
+            path: sql/migration/004-outbox.sql
+            relativeToChangelogFile: true
+      rollback:
+        - sqlFile:
+            path: sql/rollback/004-outbox.sql
+            relativeToChangelogFile: true

@@ -1,6 +1,16 @@
 server:
   port: ${SERVER_PORT:8082}
 spring:
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        delivery.timeout.ms: 5000
+        request.timeout.ms: 3000
+        max.block.ms: 5000
   application:
     name: monitoring-service
   messages:
@@ -39,3 +49,11 @@ monitoring:
       enabled: ${MONITORING_COLLECTOR_SCHEDULING_ENABLED:false}
       fixed-delay-ms: ${MONITORING_COLLECTOR_FIXED_DELAY_MS:1000}
       batch-size: ${MONITORING_COLLECTOR_BATCH_SIZE:100}
+
+dcp:
+  events:
+    enabled: ${DCP_EVENTS_ENABLED:false}
+    batch-size: ${DCP_EVENTS_BATCH_SIZE:50}
+    max-attempts: ${DCP_EVENTS_MAX_ATTEMPTS:10}
+    publish-delay-ms: ${DCP_EVENTS_PUBLISH_DELAY_MS:1000}
+    send-timeout-ms: ${DCP_EVENTS_SEND_TIMEOUT_MS:5000}
