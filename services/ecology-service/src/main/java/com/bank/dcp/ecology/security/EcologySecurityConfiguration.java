@@ -93,6 +93,18 @@ public class EcologySecurityConfiguration {
                                 "/v3/api-docs", "/v3/api-docs.yaml", "/v3/api-docs/swagger-config")
                         .access((authentication, context) -> new org.springframework.security.authorization.AuthorizationDecision(
                                 docsEnabled))
+                        .requestMatchers(HttpMethod.POST, "/api/v1/ecology/analysis/run", "/api/v1/ecology/analysis/duplicates/run", "/api/v1/ecology/analysis/dark-data/run", "/api/v1/ecology/quality/check", "/api/v1/ecology/quality-profiles", "/api/v1/ecology/recalculate", "/api/v1/ecology/storage-cost-profiles", "/api/v1/ecology/energy-factors")
+                        .hasAnyRole("ADMIN", "DATA_STEWARD")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/ecology/analysis/runs", "/api/v1/ecology/analysis/runs/{id}", "/api/v1/ecology/duplicates", "/api/v1/ecology/versions", "/api/v1/ecology/dark-data", "/api/v1/ecology/quality/results")
+                        .hasAnyRole("ADMIN", "DATA_STEWARD", "AUDITOR")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/ecology/quality-profiles", "/api/v1/ecology/storage-cost-profiles", "/api/v1/ecology/energy-factors")
+                        .hasAnyRole("ADMIN", "DATA_STEWARD")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/ecology/metrics/current", "/api/v1/ecology/metrics/history", "/api/v1/ecology/index/current", "/api/v1/ecology/index/history", "/api/v1/ecology/recommendations")
+                        .hasAnyRole("USER", "STORAGE_ADMIN", "DATA_STEWARD", "AUDITOR", "ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/ecology/recommendations/{id}/apply")
+                        .hasAnyRole("ADMIN", "DATA_STEWARD", "STORAGE_ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/ecology/reports/ecology")
+                        .hasAnyRole("ADMIN", "AUDITOR")
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/ecology/sources", "/api/v1/ecology/sources/{id}",
                                 "/api/v1/ecology/data-objects", "/api/v1/ecology/data-objects/{id}")

@@ -10,3 +10,25 @@ databaseChangeLog:
         - sqlFile:
             path: sql/rollback/001-ecology-catalog.sql
             relativeToChangelogFile: true
+  - changeSet:
+      id: 002-analysis
+      author: dcp
+      changes:
+        - sqlFile:
+            path: sql/migration/002-analysis.sql
+            relativeToChangelogFile: true
+      rollback:
+        - sqlFile:
+            path: sql/rollback/002-analysis.sql
+            relativeToChangelogFile: true
+  - changeSet:
+      id: 003-scoring
+      author: dcp
+      changes:
+        - sqlFile:
+            path: sql/migration/003-scoring.sql
+            relativeToChangelogFile: true
+      rollback:
+        - sqlFile:
+            path: sql/rollback/003-scoring.sql
+            relativeToChangelogFile: true
