@@ -43,3 +43,5 @@
 - Реальные dashboard endpoints имеют вид `/dashboard/data-centers/{id}/summary`, `/power-energy-series`, `/server-status`; PDF перечисляет overview/power/energy/server-health. Текущие пути описаны в [API dashboard](api/monitoring-dashboard.md); менять их при завершении Auth не требуется.
 - В проекте Java 21 / Spring Boot 3.5.16 / PostgreSQL 17 / Kafka 4.1.1. В PDF предлагаются более новые версии; обновление стека следует оформлять отдельной задачей с проверкой совместимости.
 - Kafka, backup/restore и React ещё не образуют рабочий сквозной сценарий. Анализ Ecology работает с метаданными и явными коэффициентами, без чтения содержимого, внешних коннекторов и исполнения retention; это не означает готовность всего MVP.
+
+Анализ ограничен 5000 объектами; неизвестные входные величины дают null. Сортировка qualityScore доступна для результатов конкретного запуска `/quality/results`. Контракт — [ecology-analysis.md](specs/ecology-analysis.md), примеры — [инструкция запуска](runbooks/ecology-analysis.md).
