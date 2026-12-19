@@ -1,6 +1,22 @@
 server:
   port: ${SERVER_PORT:8083}
 spring:
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        delivery.timeout.ms: 5000
+        request.timeout.ms: 3000
+        max.block.ms: 5000
+    consumer:
+      group-id: dcp-ecology-measurements-v1
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      auto-offset-reset: earliest
+      enable-auto-commit: false
   application:
     name: ecology-service
   datasource:
@@ -42,3 +58,11 @@ auth:
     audience: ${AUTH_JWT_AUDIENCE:dcp-api}
 docs:
   enabled: ${API_DOCS_ENABLED:true}
+
+dcp:
+  events:
+    enabled: ${DCP_EVENTS_ENABLED:false}
+    batch-size: ${DCP_EVENTS_BATCH_SIZE:50}
+    max-attempts: ${DCP_EVENTS_MAX_ATTEMPTS:10}
+    publish-delay-ms: ${DCP_EVENTS_PUBLISH_DELAY_MS:1000}
+    send-timeout-ms: ${DCP_EVENTS_SEND_TIMEOUT_MS:5000}
