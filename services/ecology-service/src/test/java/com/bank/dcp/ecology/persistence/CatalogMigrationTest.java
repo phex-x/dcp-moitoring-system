@@ -31,20 +31,20 @@ class CatalogMigrationTest {
     }
 
     @Test
-    void appliesRollsBackAndReappliesOnlyCatalogSchema() throws Exception {
+    void appliesRollsBackAndReappliesEcologySchema() throws Exception {
         jdbc.execute("create table independent_data (value text not null)");
         jdbc.update("insert into independent_data values ('must survive')");
         UUID source = insertSource();
         insertObject(source, "before-rollback");
 
-        try (var migrations = migrations()) { migrations.rollback(1, new Contexts(), new LabelExpression()); }
+        try (var migrations = migrations()) { migrations.rollback(3, new Contexts(), new LabelExpression()); }
         assertThat(jdbc.queryForObject("select to_regclass('data_objects') is null", Boolean.class)).isTrue();
         assertThat(jdbc.queryForObject("select to_regclass('data_sources') is null", Boolean.class)).isTrue();
         assertThat(jdbc.queryForObject("select value from independent_data", String.class)).isEqualTo("must survive");
         assertThat(jdbc.queryForObject("select count(*) from databasechangelog", Long.class)).isZero();
 
         try (var migrations = migrations()) { migrations.update(new Contexts(), new LabelExpression()); }
-        assertThat(jdbc.queryForObject("select count(*) from databasechangelog", Long.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from databasechangelog", Long.class)).isEqualTo(3);
         assertThat(jdbc.queryForObject("select count(*) from data_objects", Long.class)).isZero();
         UUID newSource = insertSource();
         insertObject(newSource, "after-reapply");

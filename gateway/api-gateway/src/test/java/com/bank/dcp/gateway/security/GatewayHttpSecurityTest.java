@@ -41,6 +41,25 @@ class GatewayHttpSecurityTest {
                 .claim("roles", List.of(invocation.getArgument(0, String.class))).build()));
     }
 
+    @Test
+    void ecologyAnalysisRoutesFollowExplicitRoleGroups() {
+        for (String role : List.of("ADMIN", "DATA_STEWARD", "AUDITOR", "STORAGE_ADMIN", "USER")) {
+            boolean steward = List.of("ADMIN", "DATA_STEWARD").contains(role);
+            for (String path : List.of("metrics/history", "index/current", "recommendations")) {
+                client.get().uri("/api/v1/ecology/" + path).headers(h -> h.setBearerAuth(role))
+                        .exchange().expectStatus().is2xxSuccessful();
+            }
+            client.get().uri("/api/v1/ecology/quality-profiles").headers(h -> h.setBearerAuth(role))
+                    .exchange().expectStatus().isEqualTo(steward ? HttpStatus.NO_CONTENT : HttpStatus.FORBIDDEN);
+            client.post().uri("/api/v1/ecology/recalculate").headers(h -> h.setBearerAuth(role))
+                    .exchange().expectStatus().isEqualTo(steward ? HttpStatus.NO_CONTENT : HttpStatus.FORBIDDEN);
+            client.post().uri("/api/v1/ecology/recommendations/" + ID + "/apply").headers(h -> h.setBearerAuth(role))
+                    .exchange().expectStatus().isEqualTo(steward || role.equals("STORAGE_ADMIN") ? HttpStatus.NO_CONTENT : HttpStatus.FORBIDDEN);
+            client.get().uri("/api/v1/ecology/reports/ecology").headers(h -> h.setBearerAuth(role))
+                    .exchange().expectStatus().isEqualTo(List.of("ADMIN", "AUDITOR").contains(role) ? HttpStatus.NO_CONTENT : HttpStatus.FORBIDDEN);
+        }
+    }
+
     static Stream<Arguments> reads() {
         return Stream.of("ADMIN", "STORAGE_ADMIN", "AUDITOR", "DATA_STEWARD", "USER")
                 .flatMap(role -> Stream.of("/api/v1/data-centers", "/api/v1/racks", "/api/v1/servers",

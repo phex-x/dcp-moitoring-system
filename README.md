@@ -9,7 +9,7 @@
 | `gateway/api-gateway` | 8080 | Маршрутизация Auth/Monitoring/Ecology, проверка JWT, CORS, очистка клиентских identity-заголовков |
 | `services/auth-service` | 8081 | Регистрация, login/refresh/logout, RS256 JWT, пользователи/роли, аудит, Redis rate limit |
 | `services/monitoring-service` | 8082 | CRUD инфраструктуры, идемпотентный импорт, агрегаты, simulator и расписание, история сборов, dashboard, JWT/RBAC |
-| `services/ecology-service` | 8083 | Ручной каталог источников/объектов, soft delete, фильтры, PostgreSQL, JWT/RBAC; анализ позднее |
+| `services/ecology-service` | 8083 | Ручной каталог источников/объектов, soft delete, фильтры, PostgreSQL, JWT/RBAC; анализ метаданных, индекс и рекомендации |
 
 React-клиент ещё не создан. Kafka доступна в Compose; публикация событий через outbox пока не реализована. Полная карта оставшейся работы — в [плане продолжения](docs/implementation-status.md).
 
@@ -28,3 +28,5 @@ Health: `/actuator/health`. Контракты: [Auth/RBAC](docs/specs/auth-rbac
 Разработчики поддерживают OpenAPI YAML вручную в `src/main/resources/openapi/<имя-сервиса>.yaml`; изменения HTTP API и YAML входят в один PR. Генерации из Java и Swagger-аннотаций нет. Каждый сервис публикует Swagger UI на `/swagger-ui.html`, OpenAPI JSON на `/v3/api-docs` и YAML на `/v3/api-docs.yaml`. На Gateway доступен выбор документации всех сервисов. Адреса, запуск, авторизация и отключение описаны в [инструкции Swagger](docs/runbooks/swagger.md).
 
 Доработки Monitoring: [расписание, импорт без дублей и агрегаты](docs/runbooks/monitoring-completion.md). Расписание включается явно; CI остаётся отдельной задачей. Ручной каталог Ecology описан в [контракте](docs/specs/ecology-catalog.md) и [инструкции](docs/runbooks/ecology-catalog.md).
+
+Анализ метаданных, индекс и оценки хранения: [инструкция Ecology](docs/runbooks/ecology-analysis.md). Метод metadata-v1, неизменяемые снимки, ручные коэффициенты и рекомендации с отметкой применения.
