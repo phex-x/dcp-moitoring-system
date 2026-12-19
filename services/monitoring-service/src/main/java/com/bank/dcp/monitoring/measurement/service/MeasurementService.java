@@ -45,6 +45,7 @@ public class MeasurementService {
     private final ServerRepository serverRepository;
     private final MeasurementSourceRepository sourceRepository;
     private final EnergyMeasurementMapper measurementMapper;
+    private final com.bank.dcp.monitoring.kafka.MeasurementEventOutbox eventOutbox;
 
     public Page<EnergyMeasurementResponse> list(MeasurementFilter filter, Pageable pageable) {
         validateFilter(filter);
@@ -97,6 +98,7 @@ public class MeasurementService {
         MeasurementSource source = getSourceById(request.sourceId());
         EnergyMeasurement measurement = measurementMapper.toEntity(request, server, source);
         EnergyMeasurement savedMeasurement = measurementRepository.saveAndFlush(measurement);
+        eventOutbox.enqueue(savedMeasurement);
 
         return measurementMapper.toResponse(savedMeasurement);
     }
@@ -123,6 +125,7 @@ public class MeasurementService {
                 .map(measurementRequest -> toEntity(measurementRequest, serversById, sourcesById))
                 .toList();
         List<EnergyMeasurement> savedMeasurements = measurementRepository.saveAllAndFlush(measurements);
+        savedMeasurements.forEach(eventOutbox::enqueue);
         List<UUID> measurementIds = savedMeasurements.stream()
                 .map(EnergyMeasurement::getId)
                 .toList();
