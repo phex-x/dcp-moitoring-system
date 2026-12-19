@@ -1,67 +1,89 @@
-# Анализ метаданных Ecology и оценки хранения
+# Анализ метаданных Ecology
 
-Запуск Auth, Gateway, Ecology и PostgreSQL описан в [инструкции каталога](ecology-catalog.md). Kafka и Redis не требуются самому анализу. Контракт: [ecology-analysis.md](../specs/ecology-analysis.md). Команды ниже выполняются через Gateway на8080 с access token ADMIN или DATA_STEWARD в `TOKEN`; source/object создаются через каталог. Вычисления синхронные, максимум5000 ACTIVE объектов ACTIVE источников. Превышение даёт422 без усечённого результата.
+Сервис использует существующую `ecology_db`, JWT и запуск из [инструкции каталога](ecology-catalog.md). При старте Liquibase применяет миграции 002 (профили качества и история анализа) и 003 (коэффициенты, метрики, индексы, рекомендации). Каталог 001 сохраняется. Контракт: [ecology-analysis.md](../specs/ecology-analysis.md); Swagger Ecology: `http://localhost:8083/swagger-ui.html`, через Gateway: `http://localhost:8080/swagger-ui.html`.
 
-## Подготовка данных и профилей
+## Ручной сценарий
 
-В каталоге создайте минимум три объекта с известным sizeBytes: два с одинаковым checksumSha256, один со старым lastAccessedAt; можно совместить признаки. Для версий задайте parentObjectId и versionNo. Checksum принимается как метаданные, приложение не читает содержимое файлов. Неизвестные размеры/времена сохраняются null.
-
-```sh
-curl -sS http://localhost:8080/api/v1/ecology/quality-profiles \
- -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
- -d '{"name":"Полнота каталога","requiredFields":["ownerRef","sizeBytes"],"requiredMetadataKeys":["owner"],"allowedDataTypes":["CSV","TABLE"],"maxSizeBytes":1000000000}'
-```
-
-Сохраните id как `QUALITY_PROFILE_ID`. Проверки относятся только к метаданным: basis=METADATA; counters реальных строк всегда null. Профиль без правил отклоняется. Профили неизменяемы: для другой методики создайте новый.
+Создайте ACTIVE источник и несколько ACTIVE объектов через API каталога. Для демонстрации задайте известные `sizeBytes`, один общий `checksumSha256` у двух объектов и `lastAccessedAt` старше 90 дней у одного объекта. Неизвестные значения можно оставить null: анализ не превращает их в нули. Получите JWT с ролью `ADMIN` или `DATA_STEWARD` и задайте `TOKEN` в локальном shell. Команды ниже используют Gateway.
 
 ```sh
-curl -sS http://localhost:8080/api/v1/ecology/storage-cost-profiles \
- -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
- -d '{"name":"Демонстрационная стоимость","storageType":"OBJECT_STORAGE","costPerGbMonth":0.03,"currency":"USD","sourceReference":"Учебное допущение, не рыночная цена","validFrom":"2026-01-01","validTo":"2026-12-31"}'
-curl -sS http://localhost:8080/api/v1/ecology/energy-factors \
- -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
- -d '{"name":"Демонстрационный коэффициент","energyKwhPerGbMonth":0.02,"sourceReference":"Учебная модель, не измерение","validFrom":"2026-01-01","validTo":"2026-12-31"}'
+export ECOLOGY_URL=http://localhost:8080/api/v1/ecology
+curl -fsS "$ECOLOGY_URL/quality-profiles" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"name":"Полнота метаданных","requiredFields":["sizeBytes","ownerRef"],"requiredMetadataKeys":[],"allowedDataTypes":[],"maxSizeBytes":null}'
 ```
 
-Сохраните id как `COST_PROFILE_ID` и `ENERGY_FACTOR_ID`. Значения примеров синтетические и требуют обоснования для реального использования. Валидность профиля должна покрывать весь период расчёта. Валюта — три заглавные ASCII-буквы; единица энергии фиксирована kWh/GB/month.
-
-## Пересчёт и история
+Сохраните `id` профиля в `QUALITY_PROFILE_ID`. Запуск без профиля также разрешён, тогда `qualityScore` останется null.
 
 ```sh
-curl -sS http://localhost:8080/api/v1/ecology/recalculate \
- -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
- -d "{\"sourceId\":\"$SOURCE_ID\",\"staleDays\":90,\"qualityProfileId\":\"$QUALITY_PROFILE_ID\",\"periodStart\":\"2026-11-01T00:00:00Z\",\"periodEnd\":\"2026-12-01T00:00:00Z\",\"volumeBudgetBytes\":10000000000,\"weights\":{\"volume\":0.20,\"redundancy\":0.30,\"freshness\":0.25,\"quality\":0.25},\"costProfileId\":\"$COST_PROFILE_ID\",\"energyFactorId\":\"$ENERGY_FACTOR_ID\"}"
+curl -fsS "$ECOLOGY_URL/analysis/run" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d "{\"staleDays\":90,\"qualityProfileId\":\"$QUALITY_PROFILE_ID\"}"
 ```
 
-Ответ201 содержит id метрик (`SNAPSHOT_ID`) и analysisRunId (`RUN_ID`). Пересчёт сохраняет анализ, метрики, индекс и рекомендации одной транзакцией. Повторный POST создаёт новый снимок. Без sourceId рассчитывается только глобальная область. current/history без sourceId также выбирают глобальную область, а не смесь областей источников.
+Сохраните `id` запуска в `RUN_ID`. Сводка и результаты доступны через `GET /analysis/runs/{id}`, `/duplicates?runId=...`, `/versions?runId=...`, `/dark-data?runId=...`, `/quality/results?runId=...&sort=qualityScore,desc`. Списки принимают `page` (от 0) и `size` (1..100). Повторный запуск создаёт новый run. Алиасы POST `/analysis/duplicates/run`, `/analysis/dark-data/run`, `/quality/check` запускают тот же полный анализ.
+
+Для оценки стоимости и энергии создайте явные коэффициенты. Ниже демонстрационные значения, которые нужно заменить собственными обоснованными коэффициентами; это не тарифы по умолчанию.
 
 ```sh
-curl -G http://localhost:8080/api/v1/ecology/metrics/current -H "Authorization: Bearer $TOKEN" --data-urlencode "sourceId=$SOURCE_ID"
-curl -G http://localhost:8080/api/v1/ecology/index/history -H "Authorization: Bearer $TOKEN" --data-urlencode "sourceId=$SOURCE_ID" --data-urlencode 'size=20'
-curl -G http://localhost:8080/api/v1/ecology/duplicates -H "Authorization: Bearer $TOKEN" --data-urlencode "runId=$RUN_ID"
-curl -G http://localhost:8080/api/v1/ecology/versions -H "Authorization: Bearer $TOKEN" --data-urlencode "runId=$RUN_ID"
-curl -G http://localhost:8080/api/v1/ecology/dark-data -H "Authorization: Bearer $TOKEN" --data-urlencode "runId=$RUN_ID"
-curl -G http://localhost:8080/api/v1/ecology/quality/results -H "Authorization: Bearer $TOKEN" --data-urlencode "runId=$RUN_ID" --data-urlencode 'sort=qualityScore,asc'
+curl -fsS "$ECOLOGY_URL/storage-cost-profiles" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"name":"Демонстрационный тариф","storageType":"OBJECT_STORAGE","costPerGbMonth":2,"currency":"RUB","sourceReference":"Локальный учебный пример","validFrom":"2026-01-01","validTo":"2026-12-31"}'
+curl -fsS "$ECOLOGY_URL/energy-factors" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"name":"Демонстрационная оценка","energyKwhPerGbMonth":0.01,"sourceReference":"Локальный учебный пример","validFrom":"2026-01-01","validTo":"2026-12-31"}'
 ```
 
-Списки page=0,size=20; допустим size1–100. Сортировка качества доступна в результатах выбранного run, а не в живом каталоге. Null scores идут последними. Самостоятельный запуск `POST /analysis/run` (и aliases `/analysis/duplicates/run`, `/analysis/dark-data/run`, `/quality/check`) принимает `{sourceId?,staleDays?,qualityProfileId?}`, возвращает только сводку и не создаёт индекс.
-
-## Интерпретация результатов
-
-Четыре компоненты0–100: V=100*max(0,1-totalBytes/budget), R=100*(1-duplicateRate), F=100*(1-staleRate), Q=metadata qualityScore. Веса суммой1 по умолчанию0.20/0.30/0.25/0.25, methodVersion=metadata-v1. Если положительный вес требует неизвестную компоненту, integralIndex=null; компоненты с весом0 могут отсутствовать. Пустой каталог не получает идеальный индекс. Качество — доля успешных оценимых проверок метаданных, не качество содержимого БД.
-
-Энергия и стоимость: decimalGB=bytes/10^9, month=30суток; storedGB*coefficient*months. Период start<end, максимум366дней. Это оценка хранения текущего снимка за выбранную длительность, а не реконструкция прошлых данных; PUE не применяется. Нет выбранного коэффициента/профиля или неизвестен размер — соответствующая оценка null. Признаки duplicate/stale/expired могут пересекаться: reclaimableBytes и потенциал экономии считают объединение UUID, без двойного подсчёта. Версия сама по себе не считается лишней копией. Старые снимки сохраняются при изменении каталога.
-
-## Рекомендации и отчёт
+Сохраните полученные `id` в `COST_PROFILE_ID` и `ENERGY_FACTOR_ID`. Пересчёт атомарно создаёт новый анализ, снимок метрик, индекс и рекомендации:
 
 ```sh
-curl -G http://localhost:8080/api/v1/ecology/recommendations -H "Authorization: Bearer $TOKEN" --data-urlencode "snapshotId=$SNAPSHOT_ID"
-curl -sS -X POST "http://localhost:8080/api/v1/ecology/recommendations/$RECOMMENDATION_ID/apply" -H "Authorization: Bearer $TOKEN"
-curl -G http://localhost:8080/api/v1/ecology/reports/ecology -H "Authorization: Bearer $TOKEN" --data-urlencode "snapshotId=$SNAPSHOT_ID"
+curl -fsS "$ECOLOGY_URL/recalculate" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d "{\"qualityProfileId\":\"$QUALITY_PROFILE_ID\",\"periodStart\":\"2026-11-01T00:00:00Z\",\"periodEnd\":\"2026-12-01T00:00:00Z\",\"volumeBudgetBytes\":1000000000000,\"costProfileId\":\"$COST_PROFILE_ID\",\"energyFactorId\":\"$ENERGY_FACTOR_ID\"}"
 ```
 
-Apply только ставит APPLIED; повтор не меняет resolvedAt. Данные не удаляются, прогнозируемая экономия не становится измеренным эффектом. Отчёт доступен ADMIN/AUDITOR; пользователь DATA_STEWARD для его чтения должен иметь дополнительную роль. Метрики, индекс и рекомендации читают все известные роли; анализ — ADMIN/DATA_STEWARD/AUDITOR; профили — ADMIN/DATA_STEWARD; запись — ADMIN/DATA_STEWARD, apply также STORAGE_ADMIN. JWT проверяют и Gateway, и Ecology.
+`id` ответа — `SNAPSHOT_ID`. Просмотр: `GET /metrics/current`, `/metrics/history`, `/index/current`, `/index/history`, `/recommendations?snapshotId=...`, `/reports/ecology?snapshotId=...`. Добавление `sourceId` ограничивает анализ одним источником; в current/history это точное совпадение области. Отсутствие `sourceId` означает глобальную область и не смешивает историю отдельных источников.
 
-## Проверка и миграции
+```sh
+curl -fsS "$ECOLOGY_URL/recommendations?snapshotId=$SNAPSHOT_ID" -H "Authorization: Bearer $TOKEN"
+curl -fsS -X POST "$ECOLOGY_URL/recommendations/$RECOMMENDATION_ID/apply" -H "Authorization: Bearer $TOKEN"
+```
 
-На Java21 с Docker: `mvn -B -ntp -f pom.xml clean verify`. Ручной Swagger/OpenAPI содержит34операции Ecology; изменение API и YAML входит в один PR. Миграции002-analysis/003-scoring добавляют JSONB-снимки и профили, не меняя001каталог. Rollback003 затем002 удаляет результаты расчётов, но сохраняет каталог; выполняйте только при остановленном Ecology и после резервной копии. Автоматическая Kafka-доставка, расписание, внешняя инвентаризация, record-content quality, retention execution и браузерный клиент остаются отдельными этапами.
+Apply только переводит рекомендацию `OPEN` в `APPLIED`. Повтор сохраняет прежний `resolvedAt`. Каталог, индекс и физические данные не меняются.
+
+## Метод и границы
+
+Метод `metadata-v1` анализирует только метаданные, максимум 5000 ACTIVE объектов ACTIVE источников. Превышение даёт 422 без частичного успешного результата. Совпадающие сохранённые checksum формируют группы точных дубликатов; минимальный строковый UUID — canonical. Связи parent/version дают отдельные информационные группы. Старый доступ строго за пределами `staleDays` формирует кандидата на архивирование. Неизвестный доступ не означает устаревание. `totalRecords` и `invalidRecordCount` всегда null: содержимое и реальные строки не проверяются.
+
+Освобождаемый объём — объединение duplicate/stale/expired объектов без повторного счёта. Неизвестный размер делает соответствующую сумму null. Индекс использует V (бюджет объёма), R (избыточность), F (актуальность), Q (качество метаданных) с весами 0.20/0.30/0.25/0.25. Положительный вес неизвестного показателя даёт null index; для пустого каталога index также null. Переданные веса должны содержать все четыре значения в [0,1] с суммой ровно 1.
+
+Все оценки округляются HALF_UP до 6 знаков. Бюджет округлённой экономии распределяется между рекомендациями по objectId ASC и ограничивается оставшимся общим потенциалом снимка. Неизвестный размер сохраняет null оценки.
+
+Стоимость/энергия оцениваются по decimal GB (10^9 байт), 30-дневному месяцу и явно выбранным коэффициентам. Период start<end, не более 366 дней; коэффициенты должны покрывать весь период по UTC date с исключённым end. PUE не применяется. Период задаёт длительность оценки текущего снимка, а не реконструкцию исторического состояния. Без коэффициента соответствующая оценка null. Сохранённые runs/metrics/index не меняются после PATCH каталога или создания нового профиля.
+
+Kafka, автоматическое расписание анализа, внешние коннекторы, чтение контента, реальное удаление/архивирование, retention execution и React не входят в этот этап.
+
+## Доступ и ошибки
+
+| Операции | Роли |
+| --- | --- |
+| POST анализ / пересчёт / создание профилей | ADMIN, DATA_STEWARD |
+| GET analysis/results | ADMIN, DATA_STEWARD, AUDITOR |
+| GET профили качества / стоимости / энергии | ADMIN, DATA_STEWARD |
+| GET metrics/index/recommendations | Все пять известных ролей |
+| Apply | ADMIN, DATA_STEWARD, STORAGE_ADMIN |
+| Report | ADMIN, AUDITOR |
+
+Gateway и Ecology проверяют роли независимо; неизвестные method/path запрещены. Без JWT — 401, недостаточная роль — 403. Некорректные типы, unknown JSON, значения или пагинация — 400; неизвестный выбранный ресурс/current — 404; неактивный профиль/источник, неподходящий период коэффициента, лимит, цикл версий или переполнение — 422. Ошибка пересчёта откатывает все его записи.
+
+## Проверки
+
+На Java 21 с доступным Docker:
+
+```sh
+mvn -B -ntp -f services/ecology-service/pom.xml test
+mvn -B -ntp -f gateway/api-gateway/pom.xml test
+mvn -B -ntp -f pom.xml clean verify
+```
+
+Интеграционные тесты используют отдельные контейнеры, без БД разработки. Полный результат QA и ограничения проверки: [отчёт](../reviews/ecology-analysis.md).

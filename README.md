@@ -9,7 +9,7 @@
 | `gateway/api-gateway` | 8080 | Маршрутизация Auth/Monitoring/Ecology, проверка JWT, CORS, очистка клиентских identity-заголовков |
 | `services/auth-service` | 8081 | Регистрация, login/refresh/logout, RS256 JWT, пользователи/роли, аудит, Redis rate limit |
 | `services/monitoring-service` | 8082 | CRUD инфраструктуры, идемпотентный импорт, агрегаты, simulator и расписание, история сборов, dashboard, JWT/RBAC |
-| `services/ecology-service` | 8083 | Ручной каталог источников/объектов, soft delete, фильтры, PostgreSQL, JWT/RBAC; анализ позднее |
+| `services/ecology-service` | 8083 | Ручной каталог источников/объектов, soft delete, фильтры, PostgreSQL, JWT/RBAC; анализ метаданных, индекс и рекомендации |
 
 React-клиент ещё не создан. Kafka доступна в Compose; публикация событий через outbox пока не реализована. Полная карта оставшейся работы — в [плане продолжения](docs/implementation-status.md).
 

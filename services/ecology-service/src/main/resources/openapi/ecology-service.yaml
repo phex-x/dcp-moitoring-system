@@ -1,16 +1,15 @@
-# Ручной контракт HTTP API; поддерживается вместе с контроллерами.
+# Редактируется вручную вместе с HTTP API; генерации из Java нет.
 openapi: 3.0.3
 info:
   title: DCP Ecology API
   version: v1
-  description: Ручной каталог и анализ метаданных Ecology, неизменяемые снимки, индекс metadata-v1 и оценки хранения.
-    Коэффициенты задаются явно; проверка содержимого и фактическое удаление не выполняются.
+  description: Ручной каталог источников и объектов данных. DELETE помечает запись INACTIVE. Внешние коннекторы,
+    Kafka и фактическое удаление данных не реализованы. Анализ метаданных metadata-v1, неизменяемые снимки, индекс, оценки хранения и рекомендации. Контракт поддерживается вручную.
 servers:
 - url: /
 tags:
 - name: Источники каталога
 - name: Объекты каталога
-- name: Анализ и оценки Ecology
 security:
 - bearerAuth: []
 paths:
@@ -688,12 +687,13 @@ paths:
       - $ref: '#/components/parameters/Id'
   /api/v1/ecology/analysis/run:
     post:
-      operationId: runAnalysis
+      operationId: runEcologyAnalysis
       summary: Запустить анализ метаданных
-      description: 'Роли: ADMIN, DATA_STEWARD. Синхронный полный неизменяемый снимок. Максимум5000 ACTIVE объектов
-        ACTIVE источников; превышение422. Качество только METADATA, record counters неизвестны.'
+      description: 'Роли: ADMIN, DATA_STEWARD. Каждый запрос создаёт новый неизменяемый run; синхронно <=5000 ACTIVE
+        объектов ACTIVE источников, staleDays=90. Размер/доступ неизвестны — не считаются нулём/устаревшими. Содержимое
+        объектов не читается.'
       tags:
-      - Анализ и оценки Ecology
+      - Анализ Ecology
       responses:
         '201':
           description: Успешно
@@ -702,41 +702,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/RunSummary'
         '400':
-          description: Некорректный запрос
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError400'
         '401':
-          description: Требуется JWT
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError401'
         '403':
-          description: Недостаточно прав
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError403'
         '404':
-          description: Запись или снимок не найден
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
         '422':
-          description: Нарушение бизнес-правил или лимита
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError422'
         '500':
-          description: Внутренняя ошибка
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError500'
       requestBody:
         required: true
         content:
@@ -745,12 +723,13 @@ paths:
               $ref: '#/components/schemas/AnalysisRequest'
   /api/v1/ecology/analysis/duplicates/run:
     post:
-      operationId: runDuplicates
-      summary: Запустить анализ метаданных
-      description: 'Роли: ADMIN, DATA_STEWARD. Синхронный полный неизменяемый снимок. Максимум5000 ACTIVE объектов
-        ACTIVE источников; превышение422. Качество только METADATA, record counters неизвестны.'
+      operationId: runDuplicateAnalysis
+      summary: Запустить полный анализ с поиском дубликатов
+      description: 'Роли: ADMIN, DATA_STEWARD. Каждый запрос создаёт новый неизменяемый run; синхронно <=5000 ACTIVE
+        объектов ACTIVE источников, staleDays=90. Размер/доступ неизвестны — не считаются нулём/устаревшими. Содержимое
+        объектов не читается.'
       tags:
-      - Анализ и оценки Ecology
+      - Анализ Ecology
       responses:
         '201':
           description: Успешно
@@ -759,41 +738,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/RunSummary'
         '400':
-          description: Некорректный запрос
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError400'
         '401':
-          description: Требуется JWT
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError401'
         '403':
-          description: Недостаточно прав
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError403'
         '404':
-          description: Запись или снимок не найден
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
         '422':
-          description: Нарушение бизнес-правил или лимита
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError422'
         '500':
-          description: Внутренняя ошибка
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError500'
       requestBody:
         required: true
         content:
@@ -802,12 +759,13 @@ paths:
               $ref: '#/components/schemas/AnalysisRequest'
   /api/v1/ecology/analysis/dark-data/run:
     post:
-      operationId: runDarkData
-      summary: Запустить анализ метаданных
-      description: 'Роли: ADMIN, DATA_STEWARD. Синхронный полный неизменяемый снимок. Максимум5000 ACTIVE объектов
-        ACTIVE источников; превышение422. Качество только METADATA, record counters неизвестны.'
+      operationId: runDarkDataAnalysis
+      summary: Запустить полный анализ с поиском устаревших объектов
+      description: 'Роли: ADMIN, DATA_STEWARD. Каждый запрос создаёт новый неизменяемый run; синхронно <=5000 ACTIVE
+        объектов ACTIVE источников, staleDays=90. Размер/доступ неизвестны — не считаются нулём/устаревшими. Содержимое
+        объектов не читается.'
       tags:
-      - Анализ и оценки Ecology
+      - Анализ Ecology
       responses:
         '201':
           description: Успешно
@@ -816,41 +774,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/RunSummary'
         '400':
-          description: Некорректный запрос
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError400'
         '401':
-          description: Требуется JWT
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError401'
         '403':
-          description: Недостаточно прав
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError403'
         '404':
-          description: Запись или снимок не найден
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
         '422':
-          description: Нарушение бизнес-правил или лимита
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError422'
         '500':
-          description: Внутренняя ошибка
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError500'
       requestBody:
         required: true
         content:
@@ -859,12 +795,13 @@ paths:
               $ref: '#/components/schemas/AnalysisRequest'
   /api/v1/ecology/quality/check:
     post:
-      operationId: runQuality
-      summary: Запустить анализ метаданных
-      description: 'Роли: ADMIN, DATA_STEWARD. Синхронный полный неизменяемый снимок. Максимум5000 ACTIVE объектов
-        ACTIVE источников; превышение422. Качество только METADATA, record counters неизвестны.'
+      operationId: runMetadataQualityCheck
+      summary: Запустить полный анализ качества метаданных
+      description: 'Роли: ADMIN, DATA_STEWARD. Каждый запрос создаёт новый неизменяемый run; синхронно <=5000 ACTIVE
+        объектов ACTIVE источников, staleDays=90. Размер/доступ неизвестны — не считаются нулём/устаревшими. Содержимое
+        объектов не читается.'
       tags:
-      - Анализ и оценки Ecology
+      - Анализ Ecology
       responses:
         '201':
           description: Успешно
@@ -873,41 +810,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/RunSummary'
         '400':
-          description: Некорректный запрос
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError400'
         '401':
-          description: Требуется JWT
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError401'
         '403':
-          description: Недостаточно прав
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError403'
         '404':
-          description: Запись или снимок не найден
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
         '422':
-          description: Нарушение бизнес-правил или лимита
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError422'
         '500':
-          description: Внутренняя ошибка
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError500'
       requestBody:
         required: true
         content:
@@ -917,10 +832,10 @@ paths:
   /api/v1/ecology/analysis/runs:
     get:
       operationId: listAnalysisRuns
-      summary: История запусков
-      description: 'Роли: ADMIN, DATA_STEWARD, AUDITOR. '
+      summary: Получить историю запусков
+      description: 'Роли: ADMIN, DATA_STEWARD, AUDITOR. Порядок createdAt DESC,id ASC; scope точно совпадает.'
       tags:
-      - Анализ и оценки Ecology
+      - Анализ Ecology
       responses:
         '200':
           description: Успешно
@@ -929,70 +844,49 @@ paths:
               schema:
                 $ref: '#/components/schemas/RunSummaryPage'
         '400':
-          description: Некорректный запрос
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError400'
         '401':
-          description: Требуется JWT
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError401'
         '403':
-          description: Недостаточно прав
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError403'
         '404':
-          description: Запись или снимок не найден
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
         '422':
-          description: Нарушение бизнес-правил или лимита
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError422'
         '500':
-          description: Внутренняя ошибка
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError500'
       parameters:
       - name: sourceId
         in: query
         required: false
-        schema: &id001
+        schema:
           type: string
           format: uuid
+        description: Точная область. Отсутствие означает только global scope, не объединение source-specific снимков.
       - name: page
         in: query
         required: false
         schema:
           type: integer
-          minimum: 0
           default: 0
+          minimum: 0
       - name: size
         in: query
         required: false
         schema:
           type: integer
+          default: 20
           minimum: 1
           maximum: 100
-          default: 20
   /api/v1/ecology/analysis/runs/{id}:
     get:
       operationId: getAnalysisRun
-      summary: Сводка запуска
+      summary: Получить сводку запуска
       description: 'Роли: ADMIN, DATA_STEWARD, AUDITOR. '
       tags:
-      - Анализ и оценки Ecology
+      - Анализ Ecology
       responses:
         '200':
           description: Успешно
@@ -1001,53 +895,34 @@ paths:
               schema:
                 $ref: '#/components/schemas/RunSummary'
         '400':
-          description: Некорректный запрос
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError400'
         '401':
-          description: Требуется JWT
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError401'
         '403':
-          description: Недостаточно прав
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError403'
         '404':
-          description: Запись или снимок не найден
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
         '422':
-          description: Нарушение бизнес-правил или лимита
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError422'
         '500':
-          description: Внутренняя ошибка
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError500'
       parameters:
       - name: id
         in: path
         required: true
-        schema: *id001
+        schema:
+          type: string
+          format: uuid
   /api/v1/ecology/duplicates:
     get:
-      operationId: listDuplicates
-      summary: Получить результаты анализа
-      description: 'Роли: ADMIN, DATA_STEWARD, AUDITOR. '
+      operationId: listDuplicateGroups
+      summary: Получить группы точных дубликатов
+      description: 'Роли: ADMIN, DATA_STEWARD, AUDITOR. Результаты сохранённого run, не живой каталог. Порядок id/objectId
+        ASC, кроме явно выбранной сортировки качества.'
       tags:
-      - Анализ и оценки Ecology
+      - Анализ Ecology
       responses:
         '200':
           description: Успешно
@@ -1056,68 +931,49 @@ paths:
               schema:
                 $ref: '#/components/schemas/DuplicateGroupPage'
         '400':
-          description: Некорректный запрос
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError400'
         '401':
-          description: Требуется JWT
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError401'
         '403':
-          description: Недостаточно прав
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError403'
         '404':
-          description: Запись или снимок не найден
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
         '422':
-          description: Нарушение бизнес-правил или лимита
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError422'
         '500':
-          description: Внутренняя ошибка
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError500'
       parameters:
       - name: runId
         in: query
         required: true
-        schema: *id001
+        schema:
+          type: string
+          format: uuid
       - name: page
         in: query
         required: false
         schema:
           type: integer
-          minimum: 0
           default: 0
+          minimum: 0
       - name: size
         in: query
         required: false
         schema:
           type: integer
+          default: 20
           minimum: 1
           maximum: 100
-          default: 20
   /api/v1/ecology/versions:
     get:
-      operationId: listVersions
-      summary: Получить результаты анализа
-      description: 'Роли: ADMIN, DATA_STEWARD, AUDITOR. '
+      operationId: listVersionGroups
+      summary: Получить группы версий
+      description: 'Роли: ADMIN, DATA_STEWARD, AUDITOR. Результаты сохранённого run, не живой каталог. Порядок id/objectId
+        ASC, кроме явно выбранной сортировки качества.'
       tags:
-      - Анализ и оценки Ecology
+      - Анализ Ecology
       responses:
         '200':
           description: Успешно
@@ -1126,68 +982,49 @@ paths:
               schema:
                 $ref: '#/components/schemas/VersionGroupPage'
         '400':
-          description: Некорректный запрос
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError400'
         '401':
-          description: Требуется JWT
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError401'
         '403':
-          description: Недостаточно прав
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError403'
         '404':
-          description: Запись или снимок не найден
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
         '422':
-          description: Нарушение бизнес-правил или лимита
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError422'
         '500':
-          description: Внутренняя ошибка
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError500'
       parameters:
       - name: runId
         in: query
         required: true
-        schema: *id001
+        schema:
+          type: string
+          format: uuid
       - name: page
         in: query
         required: false
         schema:
           type: integer
-          minimum: 0
           default: 0
+          minimum: 0
       - name: size
         in: query
         required: false
         schema:
           type: integer
+          default: 20
           minimum: 1
           maximum: 100
-          default: 20
   /api/v1/ecology/dark-data:
     get:
       operationId: listDarkData
-      summary: Получить результаты анализа
-      description: 'Роли: ADMIN, DATA_STEWARD, AUDITOR. '
+      summary: Получить кандидатов на архивирование
+      description: 'Роли: ADMIN, DATA_STEWARD, AUDITOR. Результаты сохранённого run, не живой каталог. Порядок id/objectId
+        ASC, кроме явно выбранной сортировки качества.'
       tags:
-      - Анализ и оценки Ecology
+      - Анализ Ecology
       responses:
         '200':
           description: Успешно
@@ -1196,68 +1033,49 @@ paths:
               schema:
                 $ref: '#/components/schemas/DarkCandidatePage'
         '400':
-          description: Некорректный запрос
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError400'
         '401':
-          description: Требуется JWT
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError401'
         '403':
-          description: Недостаточно прав
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError403'
         '404':
-          description: Запись или снимок не найден
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
         '422':
-          description: Нарушение бизнес-правил или лимита
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError422'
         '500':
-          description: Внутренняя ошибка
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError500'
       parameters:
       - name: runId
         in: query
         required: true
-        schema: *id001
+        schema:
+          type: string
+          format: uuid
       - name: page
         in: query
         required: false
         schema:
           type: integer
-          minimum: 0
           default: 0
+          minimum: 0
       - name: size
         in: query
         required: false
         schema:
           type: integer
+          default: 20
           minimum: 1
           maximum: 100
-          default: 20
   /api/v1/ecology/quality/results:
     get:
       operationId: listQualityResults
-      summary: Получить результаты анализа
-      description: 'Роли: ADMIN, DATA_STEWARD, AUDITOR. '
+      summary: Получить результаты качества метаданных
+      description: 'Роли: ADMIN, DATA_STEWARD, AUDITOR. Результаты сохранённого run, не живой каталог. Порядок id/objectId
+        ASC, кроме явно выбранной сортировки качества.'
       tags:
-      - Анализ и оценки Ecology
+      - Анализ Ecology
       responses:
         '200':
           description: Успешно
@@ -1266,75 +1084,60 @@ paths:
               schema:
                 $ref: '#/components/schemas/QualityResultPage'
         '400':
-          description: Некорректный запрос
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError400'
         '401':
-          description: Требуется JWT
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError401'
         '403':
-          description: Недостаточно прав
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError403'
         '404':
-          description: Запись или снимок не найден
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
         '422':
-          description: Нарушение бизнес-правил или лимита
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError422'
         '500':
-          description: Внутренняя ошибка
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError500'
       parameters:
       - name: runId
         in: query
         required: true
-        schema: *id001
+        schema:
+          type: string
+          format: uuid
       - name: page
         in: query
         required: false
         schema:
           type: integer
-          minimum: 0
           default: 0
+          minimum: 0
       - name: size
         in: query
         required: false
         schema:
           type: integer
+          default: 20
           minimum: 1
           maximum: 100
-          default: 20
       - name: sort
         in: query
         required: false
         schema:
           type: string
           default: objectId,asc
-          pattern: ^(objectId|qualityScore),(asc|desc)$
+          enum:
+          - objectId,asc
+          - objectId,desc
+          - qualityScore,asc
+          - qualityScore,desc
+        description: null scores всегда last; tie objectId ASC.
   /api/v1/ecology/quality-profiles:
     get:
       operationId: listQualityProfiles
-      summary: Получить профили и коэффициенты
-      description: 'Роли: ADMIN, DATA_STEWARD. '
+      summary: Получить профиль качества
+      description: 'Роли: ADMIN, DATA_STEWARD. Порядок createdAt DESC,id ASC; профили неизменяемы.'
       tags:
-      - Анализ и оценки Ecology
+      - Анализ Ecology
       responses:
         '200':
           description: Успешно
@@ -1343,64 +1146,41 @@ paths:
               schema:
                 $ref: '#/components/schemas/QualityProfilePage'
         '400':
-          description: Некорректный запрос
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError400'
         '401':
-          description: Требуется JWT
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError401'
         '403':
-          description: Недостаточно прав
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError403'
         '404':
-          description: Запись или снимок не найден
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
         '422':
-          description: Нарушение бизнес-правил или лимита
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError422'
         '500':
-          description: Внутренняя ошибка
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError500'
       parameters:
       - name: page
         in: query
         required: false
         schema:
           type: integer
-          minimum: 0
           default: 0
+          minimum: 0
       - name: size
         in: query
         required: false
         schema:
           type: integer
+          default: 20
           minimum: 1
           maximum: 100
-          default: 20
     post:
-      operationId: createQualityProfile
-      summary: Создать профиль или коэффициент
-      description: 'Роли: ADMIN, DATA_STEWARD. Неизменяемый профиль. Коэффициенты не являются измерениями; источник
-        и срок действия задаются явно.'
+      operationId: createQualityProfiles
+      summary: Создать профиль качества
+      description: 'Роли: ADMIN, DATA_STEWARD. Поля id/createdAt/active задаёт сервер; unknown JSON отвергается.'
       tags:
-      - Анализ и оценки Ecology
+      - Анализ Ecology
       responses:
         '201':
           description: Успешно
@@ -1409,41 +1189,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/QualityProfile'
         '400':
-          description: Некорректный запрос
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError400'
         '401':
-          description: Требуется JWT
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError401'
         '403':
-          description: Недостаточно прав
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError403'
         '404':
-          description: Запись или снимок не найден
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
         '422':
-          description: Нарушение бизнес-правил или лимита
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError422'
         '500':
-          description: Внутренняя ошибка
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError500'
       requestBody:
         required: true
         content:
@@ -1453,10 +1211,10 @@ paths:
   /api/v1/ecology/storage-cost-profiles:
     get:
       operationId: listCostProfiles
-      summary: Получить профили и коэффициенты
-      description: 'Роли: ADMIN, DATA_STEWARD. '
+      summary: Получить профиль стоимости
+      description: 'Роли: ADMIN, DATA_STEWARD. Порядок createdAt DESC,id ASC; профили неизменяемы.'
       tags:
-      - Анализ и оценки Ecology
+      - Индекс и рекомендации Ecology
       responses:
         '200':
           description: Успешно
@@ -1465,64 +1223,41 @@ paths:
               schema:
                 $ref: '#/components/schemas/CostProfilePage'
         '400':
-          description: Некорректный запрос
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError400'
         '401':
-          description: Требуется JWT
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError401'
         '403':
-          description: Недостаточно прав
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError403'
         '404':
-          description: Запись или снимок не найден
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
         '422':
-          description: Нарушение бизнес-правил или лимита
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError422'
         '500':
-          description: Внутренняя ошибка
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError500'
       parameters:
       - name: page
         in: query
         required: false
         schema:
           type: integer
-          minimum: 0
           default: 0
+          minimum: 0
       - name: size
         in: query
         required: false
         schema:
           type: integer
+          default: 20
           minimum: 1
           maximum: 100
-          default: 20
     post:
-      operationId: createCostProfile
-      summary: Создать профиль или коэффициент
-      description: 'Роли: ADMIN, DATA_STEWARD. Неизменяемый профиль. Коэффициенты не являются измерениями; источник
-        и срок действия задаются явно.'
+      operationId: createCostProfiles
+      summary: Создать профиль стоимости
+      description: 'Роли: ADMIN, DATA_STEWARD. Поля id/createdAt/active задаёт сервер; unknown JSON отвергается.'
       tags:
-      - Анализ и оценки Ecology
+      - Индекс и рекомендации Ecology
       responses:
         '201':
           description: Успешно
@@ -1531,41 +1266,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/CostProfile'
         '400':
-          description: Некорректный запрос
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError400'
         '401':
-          description: Требуется JWT
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError401'
         '403':
-          description: Недостаточно прав
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError403'
         '404':
-          description: Запись или снимок не найден
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
         '422':
-          description: Нарушение бизнес-правил или лимита
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError422'
         '500':
-          description: Внутренняя ошибка
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError500'
       requestBody:
         required: true
         content:
@@ -1575,10 +1288,10 @@ paths:
   /api/v1/ecology/energy-factors:
     get:
       operationId: listEnergyFactors
-      summary: Получить профили и коэффициенты
-      description: 'Роли: ADMIN, DATA_STEWARD. '
+      summary: Получить энергетический коэффициент
+      description: 'Роли: ADMIN, DATA_STEWARD. Порядок createdAt DESC,id ASC; профили неизменяемы.'
       tags:
-      - Анализ и оценки Ecology
+      - Индекс и рекомендации Ecology
       responses:
         '200':
           description: Успешно
@@ -1587,64 +1300,41 @@ paths:
               schema:
                 $ref: '#/components/schemas/EnergyFactorPage'
         '400':
-          description: Некорректный запрос
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError400'
         '401':
-          description: Требуется JWT
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError401'
         '403':
-          description: Недостаточно прав
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError403'
         '404':
-          description: Запись или снимок не найден
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
         '422':
-          description: Нарушение бизнес-правил или лимита
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError422'
         '500':
-          description: Внутренняя ошибка
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError500'
       parameters:
       - name: page
         in: query
         required: false
         schema:
           type: integer
-          minimum: 0
           default: 0
+          minimum: 0
       - name: size
         in: query
         required: false
         schema:
           type: integer
+          default: 20
           minimum: 1
           maximum: 100
-          default: 20
     post:
-      operationId: createEnergyFactor
-      summary: Создать профиль или коэффициент
-      description: 'Роли: ADMIN, DATA_STEWARD. Неизменяемый профиль. Коэффициенты не являются измерениями; источник
-        и срок действия задаются явно.'
+      operationId: createEnergyFactors
+      summary: Создать энергетический коэффициент
+      description: 'Роли: ADMIN, DATA_STEWARD. Поля id/createdAt/active задаёт сервер; unknown JSON отвергается.'
       tags:
-      - Анализ и оценки Ecology
+      - Индекс и рекомендации Ecology
       responses:
         '201':
           description: Успешно
@@ -1653,41 +1343,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/EnergyFactor'
         '400':
-          description: Некорректный запрос
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError400'
         '401':
-          description: Требуется JWT
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError401'
         '403':
-          description: Недостаточно прав
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError403'
         '404':
-          description: Запись или снимок не найден
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
         '422':
-          description: Нарушение бизнес-правил или лимита
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError422'
         '500':
-          description: Внутренняя ошибка
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError500'
       requestBody:
         required: true
         content:
@@ -1698,12 +1366,10 @@ paths:
     post:
       operationId: recalculateEcology
       summary: Пересчитать метрики, индекс и рекомендации
-      description: 'Роли: ADMIN, DATA_STEWARD. Одна REPEATABLE_READ транзакция: анализ+метрики+индекс+рекомендации.
-        V нормирован volumeBudgetBytes; неизвестные входы дают null. Веса суммой1; метод metadata-v1. Период start<end
-        максимум366дней; оценка текущего каталога за период, без исторической реконструкции. GB=10^9bytes,month=30days.
-        Профили должны покрывать весь период.'
+      description: 'Роли: ADMIN, DATA_STEWARD. Вся операция в одной REPEATABLE_READ транзакции; ошибка откатывает
+        run и все результаты. Новые профили/изменения каталога не переписывают сохранённые снимки.'
       tags:
-      - Анализ и оценки Ecology
+      - Индекс и рекомендации Ecology
       responses:
         '201':
           description: Успешно
@@ -1712,41 +1378,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/Metrics'
         '400':
-          description: Некорректный запрос
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError400'
         '401':
-          description: Требуется JWT
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError401'
         '403':
-          description: Недостаточно прав
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError403'
         '404':
-          description: Запись или снимок не найден
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
         '422':
-          description: Нарушение бизнес-правил или лимита
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError422'
         '500':
-          description: Внутренняя ошибка
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError500'
       requestBody:
         required: true
         content:
@@ -1755,12 +1399,12 @@ paths:
               $ref: '#/components/schemas/RecalculateRequest'
   /api/v1/ecology/metrics/current:
     get:
-      operationId: metricsCurrent
-      summary: Получить метрики current
-      description: 'Роли: USER, STORAGE_ADMIN, DATA_STEWARD, AUDITOR, ADMIN. БезsourceId выбирается только глобальная
-        область. Исторический снимок не пересчитывается при изменении каталога.'
+      operationId: getCurrentMetrics
+      summary: Получить текущий снимок метрик
+      description: 'Роли: ADMIN, DATA_STEWARD, AUDITOR, STORAGE_ADMIN, USER. Latest createdAt DESC,id DESC; отсутствие
+        snapshot даёт 404.'
       tags:
-      - Анализ и оценки Ecology
+      - Индекс и рекомендации Ecology
       responses:
         '200':
           description: Успешно
@@ -1769,54 +1413,34 @@ paths:
               schema:
                 $ref: '#/components/schemas/Metrics'
         '400':
-          description: Некорректный запрос
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError400'
         '401':
-          description: Требуется JWT
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError401'
         '403':
-          description: Недостаточно прав
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError403'
         '404':
-          description: Запись или снимок не найден
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
         '422':
-          description: Нарушение бизнес-правил или лимита
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError422'
         '500':
-          description: Внутренняя ошибка
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError500'
       parameters:
       - name: sourceId
         in: query
         required: false
-        schema: *id001
+        schema:
+          type: string
+          format: uuid
+        description: Точная область. Отсутствие означает только global scope, не объединение source-specific снимков.
   /api/v1/ecology/metrics/history:
     get:
-      operationId: metricsHistory
-      summary: Получить метрики history
-      description: 'Роли: USER, STORAGE_ADMIN, DATA_STEWARD, AUDITOR, ADMIN. БезsourceId выбирается только глобальная
-        область. Исторический снимок не пересчитывается при изменении каталога.'
+      operationId: listMetricsHistory
+      summary: Получить историю метрик
+      description: 'Роли: ADMIN, DATA_STEWARD, AUDITOR, STORAGE_ADMIN, USER. Порядок createdAt DESC,id ASC.'
       tags:
-      - Анализ и оценки Ecology
+      - Индекс и рекомендации Ecology
       responses:
         '200':
           description: Успешно
@@ -1825,195 +1449,138 @@ paths:
               schema:
                 $ref: '#/components/schemas/MetricsPage'
         '400':
-          description: Некорректный запрос
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError400'
         '401':
-          description: Требуется JWT
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError401'
         '403':
-          description: Недостаточно прав
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError403'
         '404':
-          description: Запись или снимок не найден
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
         '422':
-          description: Нарушение бизнес-правил или лимита
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError422'
         '500':
-          description: Внутренняя ошибка
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError500'
       parameters:
       - name: sourceId
         in: query
         required: false
-        schema: *id001
+        schema:
+          type: string
+          format: uuid
+        description: Точная область. Отсутствие означает только global scope, не объединение source-specific снимков.
       - name: page
         in: query
         required: false
         schema:
           type: integer
-          minimum: 0
           default: 0
+          minimum: 0
       - name: size
         in: query
         required: false
         schema:
           type: integer
+          default: 20
           minimum: 1
           maximum: 100
-          default: 20
   /api/v1/ecology/index/current:
     get:
-      operationId: indexCurrent
-      summary: Получить индекс current
-      description: 'Роли: USER, STORAGE_ADMIN, DATA_STEWARD, AUDITOR, ADMIN. БезsourceId выбирается только глобальная
-        область. Исторический снимок не пересчитывается при изменении каталога.'
+      operationId: getCurrentEcologyIndex
+      summary: Получить текущий индекс
+      description: 'Роли: ADMIN, DATA_STEWARD, AUDITOR, STORAGE_ADMIN, USER. Latest createdAt DESC,id DESC; отсутствие
+        snapshot даёт 404.'
       tags:
-      - Анализ и оценки Ecology
+      - Индекс и рекомендации Ecology
       responses:
         '200':
           description: Успешно
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Index'
+                $ref: '#/components/schemas/EcologyIndex'
         '400':
-          description: Некорректный запрос
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError400'
         '401':
-          description: Требуется JWT
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError401'
         '403':
-          description: Недостаточно прав
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError403'
         '404':
-          description: Запись или снимок не найден
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
         '422':
-          description: Нарушение бизнес-правил или лимита
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError422'
         '500':
-          description: Внутренняя ошибка
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError500'
       parameters:
       - name: sourceId
         in: query
         required: false
-        schema: *id001
+        schema:
+          type: string
+          format: uuid
+        description: Точная область. Отсутствие означает только global scope, не объединение source-specific снимков.
   /api/v1/ecology/index/history:
     get:
-      operationId: indexHistory
-      summary: Получить индекс history
-      description: 'Роли: USER, STORAGE_ADMIN, DATA_STEWARD, AUDITOR, ADMIN. БезsourceId выбирается только глобальная
-        область. Исторический снимок не пересчитывается при изменении каталога.'
+      operationId: listEcologyIndexHistory
+      summary: Получить историю индексов
+      description: 'Роли: ADMIN, DATA_STEWARD, AUDITOR, STORAGE_ADMIN, USER. Порядок createdAt DESC,id ASC.'
       tags:
-      - Анализ и оценки Ecology
+      - Индекс и рекомендации Ecology
       responses:
         '200':
           description: Успешно
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/IndexPage'
+                $ref: '#/components/schemas/EcologyIndexPage'
         '400':
-          description: Некорректный запрос
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError400'
         '401':
-          description: Требуется JWT
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError401'
         '403':
-          description: Недостаточно прав
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError403'
         '404':
-          description: Запись или снимок не найден
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
         '422':
-          description: Нарушение бизнес-правил или лимита
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError422'
         '500':
-          description: Внутренняя ошибка
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError500'
       parameters:
       - name: sourceId
         in: query
         required: false
-        schema: *id001
+        schema:
+          type: string
+          format: uuid
+        description: Точная область. Отсутствие означает только global scope, не объединение source-specific снимков.
       - name: page
         in: query
         required: false
         schema:
           type: integer
-          minimum: 0
           default: 0
+          minimum: 0
       - name: size
         in: query
         required: false
         schema:
           type: integer
+          default: 20
           minimum: 1
           maximum: 100
-          default: 20
   /api/v1/ecology/recommendations:
     get:
       operationId: listRecommendations
-      summary: Рекомендации снимка
-      description: 'Роли: USER, STORAGE_ADMIN, DATA_STEWARD, AUDITOR, ADMIN. '
+      summary: Получить рекомендации снимка
+      description: 'Роли: ADMIN, DATA_STEWARD, AUDITOR, STORAGE_ADMIN, USER. Порядок createdAt DESC,id ASC; snapshot
+        обязателен.'
       tags:
-      - Анализ и оценки Ecology
+      - Индекс и рекомендации Ecology
       responses:
         '200':
           description: Успешно
@@ -2022,69 +1589,49 @@ paths:
               schema:
                 $ref: '#/components/schemas/RecommendationPage'
         '400':
-          description: Некорректный запрос
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError400'
         '401':
-          description: Требуется JWT
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError401'
         '403':
-          description: Недостаточно прав
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError403'
         '404':
-          description: Запись или снимок не найден
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
         '422':
-          description: Нарушение бизнес-правил или лимита
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError422'
         '500':
-          description: Внутренняя ошибка
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError500'
       parameters:
       - name: snapshotId
         in: query
         required: true
-        schema: *id001
+        schema:
+          type: string
+          format: uuid
       - name: page
         in: query
         required: false
         schema:
           type: integer
-          minimum: 0
           default: 0
+          minimum: 0
       - name: size
         in: query
         required: false
         schema:
           type: integer
+          default: 20
           minimum: 1
           maximum: 100
-          default: 20
   /api/v1/ecology/recommendations/{id}/apply:
     post:
       operationId: applyRecommendation
       summary: Отметить рекомендацию применённой
-      description: 'Роли: ADMIN, DATA_STEWARD, STORAGE_ADMIN. Только идемпотентная отметка OPEN→APPLIED. Каталог
-        и внешние данные не удаляются, расчётная экономия остаётся оценкой.'
+      description: 'Роли: ADMIN, DATA_STEWARD, STORAGE_ADMIN. Идемпотентная отметка OPEN→APPLIED; повтор не меняет
+        resolvedAt. Не выполняет удаление/архивирование и не меняет каталог/индекс.'
       tags:
-      - Анализ и оценки Ecology
+      - Индекс и рекомендации Ecology
       responses:
         '200':
           description: Успешно
@@ -2093,101 +1640,61 @@ paths:
               schema:
                 $ref: '#/components/schemas/Recommendation'
         '400':
-          description: Некорректный запрос
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError400'
         '401':
-          description: Требуется JWT
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError401'
         '403':
-          description: Недостаточно прав
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError403'
         '404':
-          description: Запись или снимок не найден
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
         '422':
-          description: Нарушение бизнес-правил или лимита
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError422'
         '500':
-          description: Внутренняя ошибка
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError500'
       parameters:
       - name: id
         in: path
         required: true
-        schema: *id001
+        schema:
+          type: string
+          format: uuid
   /api/v1/ecology/reports/ecology:
     get:
       operationId: getEcologyReport
-      summary: Сводный отчёт снимка
+      summary: Получить отчёт по снимку
       description: 'Роли: ADMIN, AUDITOR. '
       tags:
-      - Анализ и оценки Ecology
+      - Индекс и рекомендации Ecology
       responses:
         '200':
           description: Успешно
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Report'
+                $ref: '#/components/schemas/EcologyReport'
         '400':
-          description: Некорректный запрос
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError400'
         '401':
-          description: Требуется JWT
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError401'
         '403':
-          description: Недостаточно прав
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError403'
         '404':
-          description: Запись или снимок не найден
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
         '422':
-          description: Нарушение бизнес-правил или лимита
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError422'
         '500':
-          description: Внутренняя ошибка
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/EcologyProblem'
+          $ref: '#/components/responses/AnalysisError500'
       parameters:
       - name: snapshotId
         in: query
         required: true
-        schema: *id001
+        schema:
+          type: string
+          format: uuid
 components:
   securitySchemes:
     bearerAuth:
@@ -2233,6 +1740,50 @@ components:
       schema:
         type: string
         format: uuid
+  responses:
+    AnalysisError400:
+      description: VALIDATION_ERROR — неверные типы, unknown/immutable JSON, даты, параметры или пагинация.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/EcologyProblem'
+    AnalysisError401:
+      description: AUTHENTICATION_ERROR — требуется JWT.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/EcologyProblem'
+    AnalysisError403:
+      description: AUTHORIZATION_ERROR — недостаточно прав.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/EcologyProblem'
+    AnalysisError404:
+      description: NOT_FOUND — выбранная запись/current snapshot отсутствует.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/EcologyProblem'
+    AnalysisError409:
+      description: RESOURCE_CONFLICT — конфликт записи.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/EcologyProblem'
+    AnalysisError422:
+      description: BUSINESS_RULE_VIOLATION — неактивный профиль/источник, период коэффициента, лимит 5000 объектов,
+        цикл версий или переполнение.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/EcologyProblem'
+    AnalysisError500:
+      description: INTERNAL_ERROR — внутренняя ошибка без подробностей.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/EcologyProblem'
   schemas:
     DataSourceCreateRequest:
       type: object
@@ -2799,30 +2350,31 @@ components:
     AnalysisRequest:
       type: object
       properties:
-        sourceId: &id002
+        sourceId:
           type: string
           format: uuid
           nullable: true
-        staleDays: &id003
+        staleDays:
           type: integer
+          default: 90
           minimum: 1
           maximum: 3650
-          default: 90
-        qualityProfileId: &id004
+          nullable: true
+        qualityProfileId:
           type: string
           format: uuid
           nullable: true
+      required: []
       additionalProperties: false
     QualityProfileRequest:
       type: object
       properties:
-        name: &id009
+        name:
           type: string
           minLength: 1
           maxLength: 120
-        requiredFields: &id010
+        requiredFields:
           type: array
-          maxItems: 32
           items:
             type: string
             enum:
@@ -2837,19 +2389,28 @@ components:
             - lastAccessedAt
             - retentionUntil
             - checksumSha256
-        requiredMetadataKeys: &id011
-          type: array
           maxItems: 32
+          uniqueItems: true
+          nullable: true
+        requiredMetadataKeys:
+          type: array
           items:
             type: string
             minLength: 1
             maxLength: 100
-        allowedDataTypes: &id012
-          type: array
           maxItems: 32
+          uniqueItems: true
+          nullable: true
+        allowedDataTypes:
+          type: array
           items:
             type: string
-        maxSizeBytes: &id013
+            minLength: 1
+            maxLength: 100
+          maxItems: 32
+          uniqueItems: true
+          nullable: true
+        maxSizeBytes:
           type: integer
           format: int64
           minimum: 0
@@ -2857,6 +2418,275 @@ components:
       required:
       - name
       additionalProperties: false
+      description: Хотя бы одно правило обязательно; строки trim. Профиль проверяет только метаданные. Списки без значения
+        считаются пустыми; allowedDataTypes сравнивается без учёта регистра.
+    QualityProfile:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        active:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        requiredFields:
+          type: array
+          items:
+            type: string
+            enum:
+            - name
+            - dataType
+            - category
+            - ownerRef
+            - sizeBytes
+            - recordCount
+            - createdAtSource
+            - modifiedAtSource
+            - lastAccessedAt
+            - retentionUntil
+            - checksumSha256
+          maxItems: 32
+          uniqueItems: true
+          nullable: true
+        requiredMetadataKeys:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 100
+          maxItems: 32
+          uniqueItems: true
+          nullable: true
+        allowedDataTypes:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 100
+          maxItems: 32
+          uniqueItems: true
+          nullable: true
+        maxSizeBytes:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+      required:
+      - id
+      - name
+      - active
+      - createdAt
+      - requiredFields
+      - requiredMetadataKeys
+      - allowedDataTypes
+      - maxSizeBytes
+    RunSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        sourceId:
+          type: string
+          format: uuid
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        methodVersion:
+          type: string
+          enum:
+          - metadata-v1
+        basis:
+          type: string
+          enum:
+          - METADATA
+        catalogAsOf:
+          type: string
+          format: date-time
+        objectCount:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 5000
+        totalBytes:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+        duplicateBytes:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+        staleBytes:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+        qualityScore:
+          type: number
+          minimum: 0
+          maximum: 100
+          nullable: true
+      required:
+      - id
+      - sourceId
+      - createdAt
+      - methodVersion
+      - basis
+      - catalogAsOf
+      - objectCount
+      - totalBytes
+      - duplicateBytes
+      - staleBytes
+      - qualityScore
+    DuplicateGroup:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Стабильный checksum группы
+        checksum:
+          type: string
+        canonicalObjectId:
+          type: string
+          format: uuid
+        memberIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        duplicateObjectIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        duplicateBytes:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+      required:
+      - id
+      - checksum
+      - canonicalObjectId
+      - memberIds
+      - duplicateObjectIds
+      - duplicateBytes
+      description: Точное совпадение сохранённых checksum, >=2 объектов. Canonical — минимальный строковый UUID; duplicateBytes
+        исключает canonical и равен null при неизвестном размере любого дубликата.
+    VersionGroup:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        rootObjectId:
+          type: string
+          format: uuid
+        memberIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        currentObjectId:
+          type: string
+          format: uuid
+          nullable: true
+      required:
+      - id
+      - rootObjectId
+      - memberIds
+      - currentObjectId
+      description: 'Lineage только внутри выбранного ACTIVE snapshot. Current: максимальный известный versionNo, tie
+        id ASC; null если все версии неизвестны. Версии сами по себе не считаются освобождаемыми.'
+    DarkCandidate:
+      type: object
+      properties:
+        objectId:
+          type: string
+          format: uuid
+        sizeBytes:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+        daysSinceAccess:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 5000
+        recommendedAction:
+          type: string
+          enum:
+          - REVIEW_ARCHIVE
+        confidence:
+          type: number
+          nullable: true
+          enum:
+          - null
+      required:
+      - objectId
+      - sizeBytes
+      - daysSinceAccess
+      - recommendedAction
+      - confidence
+      description: Доступ строго старше staleDays на catalogAsOf. Неизвестный доступ не классифицируется как stale;
+        confidence всегда null.
+    QualityResult:
+      type: object
+      properties:
+        objectId:
+          type: string
+          format: uuid
+        basis:
+          type: string
+          enum:
+          - METADATA
+        evaluatedChecks:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 5000
+        defectCount:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 5000
+        qualityScore:
+          type: number
+          minimum: 0
+          maximum: 100
+          nullable: true
+        totalRecords:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+          enum:
+          - null
+        invalidRecordCount:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+          enum:
+          - null
+      required:
+      - objectId
+      - basis
+      - evaluatedChecks
+      - defectCount
+      - qualityScore
+      - totalRecords
+      - invalidRecordCount
+      description: qualityScore=100*(1-defectCount/evaluatedChecks), null без проверок. Показатели реальных записей
+        totalRecords/invalidRecordCount всегда null.
     Weights:
       type: object
       properties:
@@ -2886,12 +2716,25 @@ components:
       - freshness
       - quality
       additionalProperties: false
+      description: Сумма ровно 1. В переданном объекте обязательны все четыре ненулевых значения. Без объекта применяются
+        default; неизвестный score с положительным весом даёт null index, перенормировки нет.
     RecalculateRequest:
       type: object
       properties:
-        sourceId: *id002
-        staleDays: *id003
-        qualityProfileId: *id004
+        sourceId:
+          type: string
+          format: uuid
+          nullable: true
+        staleDays:
+          type: integer
+          default: 90
+          minimum: 1
+          maximum: 3650
+          nullable: true
+        qualityProfileId:
+          type: string
+          format: uuid
+          nullable: true
         periodStart:
           type: string
           format: date-time
@@ -2904,7 +2747,10 @@ components:
           minimum: 1
           nullable: true
         weights:
-          $ref: '#/components/schemas/Weights'
+          type: object
+          allOf:
+          - $ref: '#/components/schemas/Weights'
+          nullable: true
         costProfileId:
           type: string
           format: uuid
@@ -2917,35 +2763,41 @@ components:
       - periodStart
       - periodEnd
       additionalProperties: false
+      description: Ручной атомарный run+metrics+index+recommendations. start<end, период <=366 дней; это период оценки
+        хранения текущего snapshot, а не реконструкция каталога. Профили выбираются явно и покрывают весь период по
+        UTC date, end исключён.
     CostProfileRequest:
       type: object
       properties:
-        name: &id005
+        name:
           type: string
           minLength: 1
           maxLength: 120
-        sourceReference: &id006
+        sourceReference:
           type: string
           minLength: 1
           maxLength: 1000
-        validFrom: &id007
+        validFrom:
           type: string
           format: date
-        validTo: &id008
+        validTo:
           type: string
           format: date
           nullable: true
-        storageType: &id014
+        storageType:
           type: string
           minLength: 1
           maxLength: 32
-        costPerGbMonth: &id015
+        costPerGbMonth:
           type: number
           minimum: 0
           maximum: 1000000000
-        currency: &id016
+          description: Не более 8 знаков после десятичной точки.
+        currency:
           type: string
           pattern: ^[A-Z]{3}$
+          minLength: 3
+          maxLength: 3
       required:
       - name
       - sourceReference
@@ -2954,73 +2806,239 @@ components:
       - costPerGbMonth
       - currency
       additionalProperties: false
+      description: Ручной коэффициент стоимости за decimal GB (10^9 bytes) / 30-дневный месяц. validTo>=validFrom, границы
+        включены. Не рыночная цена по умолчанию.
     EnergyFactorRequest:
       type: object
       properties:
-        name: *id005
-        sourceReference: *id006
-        validFrom: *id007
-        validTo: *id008
-        energyKwhPerGbMonth: &id018
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        sourceReference:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        validFrom:
+          type: string
+          format: date
+        validTo:
+          type: string
+          format: date
+          nullable: true
+        energyKwhPerGbMonth:
           type: number
           minimum: 0
           maximum: 1000000000
+          description: Не более 8 знаков после десятичной точки.
       required:
       - name
       - sourceReference
       - validFrom
       - energyKwhPerGbMonth
       additionalProperties: false
-    QualityProfile:
-      type: object
-      properties:
-        name: *id009
-        requiredFields: *id010
-        requiredMetadataKeys: *id011
-        allowedDataTypes: *id012
-        maxSizeBytes: *id013
-        id: *id001
-        createdAt: &id017
-          type: string
-          format: date-time
-          nullable: true
-        active:
-          type: boolean
+      description: Ручной коэффициент kWh/GB/month. validTo>=validFrom, границы включены. Без PUE.
     CostProfile:
       type: object
       properties:
-        name: *id005
-        sourceReference: *id006
-        validFrom: *id007
-        validTo: *id008
-        storageType: *id014
-        costPerGbMonth: *id015
-        currency: *id016
-        id: *id001
-        createdAt: *id017
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        sourceReference:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        validFrom:
+          type: string
+          format: date
+        validTo:
+          type: string
+          format: date
+          nullable: true
+        storageType:
+          type: string
+          minLength: 1
+          maxLength: 32
+        costPerGbMonth:
+          type: number
+          minimum: 0
+          maximum: 1000000000
+          description: Не более 8 знаков после десятичной точки.
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          minLength: 3
+          maxLength: 3
+        id:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
         active:
           type: boolean
+      required:
+      - name
+      - sourceReference
+      - validFrom
+      - validTo
+      - storageType
+      - costPerGbMonth
+      - currency
+      - id
+      - createdAt
+      - active
     EnergyFactor:
       type: object
       properties:
-        name: *id005
-        sourceReference: *id006
-        validFrom: *id007
-        validTo: *id008
-        energyKwhPerGbMonth: *id018
-        id: *id001
-        createdAt: *id017
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        sourceReference:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        validFrom:
+          type: string
+          format: date
+        validTo:
+          type: string
+          format: date
+          nullable: true
+        energyKwhPerGbMonth:
+          type: number
+          minimum: 0
+          maximum: 1000000000
+          description: Не более 8 знаков после десятичной точки.
+        id:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
         active:
           type: boolean
-    RunSummary:
+        unit:
+          type: string
+          enum:
+          - kWh/GB/month
+      required:
+      - name
+      - sourceReference
+      - validFrom
+      - validTo
+      - energyKwhPerGbMonth
+      - id
+      - createdAt
+      - active
+      - unit
+    EcologyIndex:
       type: object
       properties:
-        id: *id001
+        id:
+          type: string
+          format: uuid
+        snapshotId:
+          type: string
+          format: uuid
+        analysisRunId:
+          type: string
+          format: uuid
         sourceId:
           type: string
           format: uuid
           nullable: true
-        createdAt: *id017
+        volumeScore:
+          type: number
+          minimum: 0
+          maximum: 100
+          nullable: true
+        redundancyScore:
+          type: number
+          minimum: 0
+          maximum: 100
+          nullable: true
+        freshnessScore:
+          type: number
+          minimum: 0
+          maximum: 100
+          nullable: true
+        qualityScore:
+          type: number
+          minimum: 0
+          maximum: 100
+          nullable: true
+        integralIndex:
+          type: number
+          minimum: 0
+          maximum: 100
+          nullable: true
+        weights:
+          $ref: '#/components/schemas/Weights'
+        methodVersion:
+          type: string
+          enum:
+          - metadata-v1
+        calculatedAt:
+          type: string
+          format: date-time
+        completeness:
+          type: object
+          properties:
+            volume:
+              type: boolean
+            redundancy:
+              type: boolean
+            freshness:
+              type: boolean
+            quality:
+              type: boolean
+          required:
+          - volume
+          - redundancy
+          - freshness
+          - quality
+      required:
+      - id
+      - snapshotId
+      - analysisRunId
+      - sourceId
+      - volumeScore
+      - redundancyScore
+      - freshnessScore
+      - qualityScore
+      - integralIndex
+      - weights
+      - methodVersion
+      - calculatedAt
+      - completeness
+      description: V=100*max(0,1-totalBytes/budget), R=100*(1-duplicateRate), F=100*(1-staleRate), Q=qualityScore. Scores
+        clamp 0..100, 3 знака, HALF_UP; integral=sum(weight*score), null для пустого каталога/неизвестного score с положительным
+        весом.
+    Metrics:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        analysisRunId:
+          type: string
+          format: uuid
+        sourceId:
+          type: string
+          format: uuid
+          nullable: true
+        periodStart:
+          type: string
+          format: date-time
+        periodEnd:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
         methodVersion:
           type: string
           enum:
@@ -3029,105 +3047,99 @@ components:
           type: string
           enum:
           - METADATA
-        catalogAsOf: *id017
-        objectCount: &id019
+        catalogAsOf:
+          type: string
+          format: date-time
+        totalBytes:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+        duplicateBytes:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+        staleBytes:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+        expiredBytes:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+        reclaimableBytes:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+        duplicateRate:
+          type: number
+          minimum: 0
+          maximum: 1
+          nullable: true
+        staleRate:
+          type: number
+          minimum: 0
+          maximum: 1
+          nullable: true
+        expiredRate:
+          type: number
+          minimum: 0
+          maximum: 1
+          nullable: true
+        qualityScore:
+          type: number
+          minimum: 0
+          maximum: 100
+          nullable: true
+        qualityCoverage:
+          type: number
+          minimum: 0
+          maximum: 1
+          nullable: true
+        totalRecords:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+          enum:
+          - null
+        invalidRecordCount:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+          enum:
+          - null
+        categoryBytes:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+            minimum: 0
+            nullable: true
+        growthBytes:
           type: integer
           format: int64
           nullable: true
-        totalBytes: *id019
-        duplicateBytes: *id019
-        staleBytes: *id019
-        qualityScore: &id021
+        estimatedStorageCost:
           type: number
           nullable: true
-    DuplicateGroup:
-      type: object
-      properties:
-        id:
-          type: string
-        checksum:
-          type: string
-        canonicalObjectId: *id001
-        memberIds: &id020
-          type: array
-          items: *id001
-        duplicateObjectIds: *id020
-        duplicateBytes: *id019
-    VersionGroup:
-      type: object
-      properties:
-        id: *id001
-        rootObjectId: *id001
-        memberIds: *id020
-        currentObjectId:
-          type: string
-          format: uuid
+        estimatedStorageEnergyKwh:
+          type: number
           nullable: true
-    DarkCandidate:
-      type: object
-      properties:
-        objectId: *id001
-        sizeBytes: *id019
-        daysSinceAccess: *id019
-        recommendedAction:
-          type: string
-          enum:
-          - REVIEW_ARCHIVE
-        confidence: *id021
-    QualityResult:
-      type: object
-      properties:
-        objectId: *id001
-        basis:
-          type: string
-          enum:
-          - METADATA
-        evaluatedChecks: *id019
-        defectCount: *id019
-        qualityScore: *id021
-        totalRecords: *id019
-        invalidRecordCount: *id019
-    Metrics:
-      type: object
-      properties:
-        totalBytes: *id019
-        duplicateBytes: *id019
-        staleBytes: *id019
-        expiredBytes: *id019
-        reclaimableBytes: *id019
-        totalRecords: *id019
-        invalidRecordCount: *id019
-        growthBytes: *id019
-        duplicateRate: *id021
-        staleRate: *id021
-        expiredRate: *id021
-        qualityScore: *id021
-        qualityCoverage: *id021
-        estimatedStorageCost: *id021
-        estimatedStorageEnergyKwh: *id021
-        duplicateEnergyKwh: *id021
-        potentialSavingsCost: *id021
-        potentialSavingsEnergyKwh: *id021
-        ecologyIndex: *id021
-        id: *id001
-        analysisRunId: *id001
-        sourceId:
-          type: string
-          format: uuid
+        duplicateEnergyKwh:
+          type: number
           nullable: true
-        periodStart: *id017
-        periodEnd: *id017
-        createdAt: *id017
-        methodVersion:
-          type: string
-        basis:
-          type: string
-          enum:
-          - METADATA
-        catalogAsOf: *id017
-        categoryBytes:
-          type: object
-          additionalProperties: *id019
+        potentialSavingsCost:
+          type: number
+          nullable: true
+        potentialSavingsEnergyKwh:
+          type: number
+          nullable: true
         currency:
           type: string
           nullable: true
@@ -3140,48 +3152,71 @@ components:
           format: uuid
           nullable: true
         costProfile:
-          $ref: '#/components/schemas/CostProfile'
+          type: object
+          allOf:
+          - $ref: '#/components/schemas/CostProfile'
           nullable: true
         energyFactor:
-          $ref: '#/components/schemas/EnergyFactor'
-          nullable: true
-    Index:
-      type: object
-      properties:
-        volumeScore: *id021
-        redundancyScore: *id021
-        freshnessScore: *id021
-        qualityScore: *id021
-        integralIndex: *id021
-        id: *id001
-        snapshotId: *id001
-        analysisRunId: *id001
-        sourceId:
-          type: string
-          format: uuid
-          nullable: true
-        weights:
-          $ref: '#/components/schemas/Weights'
-        methodVersion:
-          type: string
-        calculatedAt: *id017
-        completeness:
           type: object
-          properties:
-            volume:
-              type: boolean
-            redundancy:
-              type: boolean
-            freshness:
-              type: boolean
-            quality:
-              type: boolean
+          allOf:
+          - $ref: '#/components/schemas/EnergyFactor'
+          nullable: true
+        ecologyIndex:
+          type: number
+          minimum: 0
+          maximum: 100
+          nullable: true
+      required:
+      - id
+      - analysisRunId
+      - sourceId
+      - periodStart
+      - periodEnd
+      - createdAt
+      - methodVersion
+      - basis
+      - catalogAsOf
+      - totalBytes
+      - duplicateBytes
+      - staleBytes
+      - expiredBytes
+      - reclaimableBytes
+      - duplicateRate
+      - staleRate
+      - expiredRate
+      - qualityScore
+      - qualityCoverage
+      - totalRecords
+      - invalidRecordCount
+      - categoryBytes
+      - growthBytes
+      - estimatedStorageCost
+      - estimatedStorageEnergyKwh
+      - duplicateEnergyKwh
+      - potentialSavingsCost
+      - potentialSavingsEnergyKwh
+      - currency
+      - costProfileId
+      - energyFactorId
+      - costProfile
+      - energyFactor
+      - ecologyIndex
+      description: Неизменяемый снимок metadata-v1. Неизвестная сумма null; reclaimable — union duplicate/stale/expired
+        без повторного счёта. Cost/energy=bytes/10^9 * coefficient * periodSeconds/2592000; HALF_UP 6 знаков. Нет профиля/коэффициента
+        — null. growthBytes относительно latest metric той же точной scope; null без сравнения. totalRecords/invalidRecordCount
+        всегда null; category без имени UNCATEGORIZED.
     Recommendation:
       type: object
       properties:
-        id: *id001
-        snapshotId: *id001
-        objectId: *id001
+        id:
+          type: string
+          format: uuid
+        snapshotId:
+          type: string
+          format: uuid
+        objectId:
+          type: string
+          format: uuid
         type:
           type: string
           enum:
@@ -3192,9 +3227,17 @@ components:
           type: string
         description:
           type: string
-        estimatedFreeBytes: *id019
-        estimatedCostReduction: *id021
-        estimatedEnergyKwhReduction: *id021
+        estimatedFreeBytes:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+        estimatedCostReduction:
+          type: number
+          nullable: true
+        estimatedEnergyKwhReduction:
+          type: number
+          nullable: true
         priority:
           type: string
           enum:
@@ -3205,25 +3248,70 @@ components:
           enum:
           - OPEN
           - APPLIED
-        createdAt: *id017
-        resolvedAt: *id017
-    Report:
+        createdAt:
+          type: string
+          format: date-time
+        resolvedAt:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - id
+      - snapshotId
+      - objectId
+      - type
+      - title
+      - description
+      - estimatedFreeBytes
+      - estimatedCostReduction
+      - estimatedEnergyKwhReduction
+      - priority
+      - status
+      - createdAt
+      - resolvedAt
+      description: Одна запись на объект union; приоритет причины duplicate>expired>stale. Неизвестный размер сохраняет
+        рекомендацию с null estimates. Apply только отмечает APPLIED, не меняет каталог, расчёт или реальные данные.
+        Повторный apply сохраняет resolvedAt. Оценки по объектам округлены до 6 знаков; распределение по objectId ASC
+        ограничено оставшимся общим потенциалом снимка.
+    EcologyReport:
       type: object
       properties:
         metrics:
           $ref: '#/components/schemas/Metrics'
         index:
-          $ref: '#/components/schemas/Index'
+          $ref: '#/components/schemas/EcologyIndex'
         recommendationsSummary:
           type: object
           properties:
-            total: *id019
-            open: *id019
-            applied: *id019
+            total:
+              type: integer
+              format: int64
+              minimum: 0
+              maximum: 5000
+            open:
+              type: integer
+              format: int64
+              minimum: 0
+              maximum: 5000
+            applied:
+              type: integer
+              format: int64
+              minimum: 0
+              maximum: 5000
+          required:
+          - total
+          - open
+          - applied
         limitations:
           type: array
           items:
             type: string
+      required:
+      - metrics
+      - index
+      - recommendationsSummary
+      - limitations
+      description: Расчётные части из одного неизменяемого snapshot; статусы рекомендаций актуальны на момент чтения.
     RunSummaryPage:
       type: object
       properties:
@@ -3233,11 +3321,25 @@ components:
             $ref: '#/components/schemas/RunSummary'
         page:
           type: integer
+          minimum: 0
         size:
           type: integer
-        totalElements: *id019
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 5000
         totalPages:
           type: integer
+          minimum: 0
+      required:
+      - items
+      - page
+      - size
+      - totalElements
+      - totalPages
     DuplicateGroupPage:
       type: object
       properties:
@@ -3247,11 +3349,25 @@ components:
             $ref: '#/components/schemas/DuplicateGroup'
         page:
           type: integer
+          minimum: 0
         size:
           type: integer
-        totalElements: *id019
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 5000
         totalPages:
           type: integer
+          minimum: 0
+      required:
+      - items
+      - page
+      - size
+      - totalElements
+      - totalPages
     VersionGroupPage:
       type: object
       properties:
@@ -3261,11 +3377,25 @@ components:
             $ref: '#/components/schemas/VersionGroup'
         page:
           type: integer
+          minimum: 0
         size:
           type: integer
-        totalElements: *id019
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 5000
         totalPages:
           type: integer
+          minimum: 0
+      required:
+      - items
+      - page
+      - size
+      - totalElements
+      - totalPages
     DarkCandidatePage:
       type: object
       properties:
@@ -3275,11 +3405,25 @@ components:
             $ref: '#/components/schemas/DarkCandidate'
         page:
           type: integer
+          minimum: 0
         size:
           type: integer
-        totalElements: *id019
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 5000
         totalPages:
           type: integer
+          minimum: 0
+      required:
+      - items
+      - page
+      - size
+      - totalElements
+      - totalPages
     QualityResultPage:
       type: object
       properties:
@@ -3289,11 +3433,25 @@ components:
             $ref: '#/components/schemas/QualityResult'
         page:
           type: integer
+          minimum: 0
         size:
           type: integer
-        totalElements: *id019
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 5000
         totalPages:
           type: integer
+          minimum: 0
+      required:
+      - items
+      - page
+      - size
+      - totalElements
+      - totalPages
     QualityProfilePage:
       type: object
       properties:
@@ -3303,11 +3461,25 @@ components:
             $ref: '#/components/schemas/QualityProfile'
         page:
           type: integer
+          minimum: 0
         size:
           type: integer
-        totalElements: *id019
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 5000
         totalPages:
           type: integer
+          minimum: 0
+      required:
+      - items
+      - page
+      - size
+      - totalElements
+      - totalPages
     MetricsPage:
       type: object
       properties:
@@ -3317,25 +3489,53 @@ components:
             $ref: '#/components/schemas/Metrics'
         page:
           type: integer
+          minimum: 0
         size:
           type: integer
-        totalElements: *id019
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 5000
         totalPages:
           type: integer
-    IndexPage:
+          minimum: 0
+      required:
+      - items
+      - page
+      - size
+      - totalElements
+      - totalPages
+    EcologyIndexPage:
       type: object
       properties:
         items:
           type: array
           items:
-            $ref: '#/components/schemas/Index'
+            $ref: '#/components/schemas/EcologyIndex'
         page:
           type: integer
+          minimum: 0
         size:
           type: integer
-        totalElements: *id019
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 5000
         totalPages:
           type: integer
+          minimum: 0
+      required:
+      - items
+      - page
+      - size
+      - totalElements
+      - totalPages
     CostProfilePage:
       type: object
       properties:
@@ -3345,11 +3545,25 @@ components:
             $ref: '#/components/schemas/CostProfile'
         page:
           type: integer
+          minimum: 0
         size:
           type: integer
-        totalElements: *id019
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 5000
         totalPages:
           type: integer
+          minimum: 0
+      required:
+      - items
+      - page
+      - size
+      - totalElements
+      - totalPages
     EnergyFactorPage:
       type: object
       properties:
@@ -3359,11 +3573,25 @@ components:
             $ref: '#/components/schemas/EnergyFactor'
         page:
           type: integer
+          minimum: 0
         size:
           type: integer
-        totalElements: *id019
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 5000
         totalPages:
           type: integer
+          minimum: 0
+      required:
+      - items
+      - page
+      - size
+      - totalElements
+      - totalPages
     RecommendationPage:
       type: object
       properties:
@@ -3373,8 +3601,22 @@ components:
             $ref: '#/components/schemas/Recommendation'
         page:
           type: integer
+          minimum: 0
         size:
           type: integer
-        totalElements: *id019
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 5000
         totalPages:
           type: integer
+          minimum: 0
+      required:
+      - items
+      - page
+      - size
+      - totalElements
+      - totalPages
