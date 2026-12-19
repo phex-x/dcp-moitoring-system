@@ -49,7 +49,7 @@ public class ScoringService {
         metric.put("periodEnd", request.periodEnd().toString());
         for (String field : List.of("methodVersion", "basis", "catalogAsOf", "totalBytes", "duplicateBytes", "staleBytes",
                 "expiredBytes", "reclaimableBytes", "duplicateRate", "staleRate", "expiredRate", "qualityScore", "qualityCoverage",
-                "totalRecords", "invalidRecordCount", "categoryBytes")) metric.set(field, document.path(field).deepCopy());
+                "totalRecords", "invalidRecordCount", "categoryBytes", "avgAgeDays", "maxAgeDays", "redundantCopyCount", "deduplicationFactor", "categoryDuplicateBytes")) metric.set(field, document.path(field).deepCopy());
         BigDecimal total = number(document, "totalBytes");
         BigDecimal before = previous == null ? null : number(previous, "totalBytes");
         put(metric, "growthBytes", total == null || before == null ? null : total.subtract(before));
@@ -137,7 +137,7 @@ public class ScoringService {
         String select = kindSelect(kind);
         List<JsonNode> rows = jdbc.query(select + " where m.source_id is not distinct from ?::uuid order by m.created_at desc,m.id desc limit 1",
                 (rs, row) -> read(rs.getString(1)), scope);
-        if (rows.isEmpty()) { if (required) throw missing(); return null; } return rows.getFirst();
+        if (rows.isEmpty()) { if (required) throw missing(); return null; } return kind.equals("metrics")?publicMetrics(rows.getFirst()):rows.getFirst();
     }
     private String kindSelect(String kind) {
         return switch (kind) {
@@ -151,7 +151,7 @@ public class ScoringService {
         page(page, size);
         long count = jdbc.queryForObject("select count(*) from ecology_metric_snapshots where source_id is not distinct from ?::uuid", Long.class, sourceId);
         List<JsonNode> items = jdbc.query(kindSelect(kind) + " where m.source_id is not distinct from ?::uuid order by m.created_at desc,m.id asc limit ? offset ?",
-                (rs,row) -> read(rs.getString(1)), sourceId, size, (long) page * size);
+                (rs,row) -> {JsonNode item=read(rs.getString(1));return kind.equals("metrics")?publicMetrics(item):item;}, sourceId, size, (long) page * size);
         return response(items,page,size,count);
     }
     @Transactional
@@ -214,7 +214,7 @@ public class ScoringService {
                 .add("Энергия и стоимость — оценки по заданным коэффициентам и 30-дневному месяцу")
                 .add("Отметка применения рекомендации не выполняет удаление или архивирование"); return report;
     }
-    private JsonNode snapshot(UUID id) { if(id==null)throw invalid(); return selected("ecology_metric_snapshots",id); }
+    private JsonNode snapshot(UUID id) { if(id==null)throw invalid(); return publicMetrics(selected("ecology_metric_snapshots",id)); }
     private JsonNode selected(String table,UUID id) {
         if(id==null)return null;
         var rows=jdbc.query("select document from "+table+" where id=?",(rs,row)->read(rs.getString(1)),id);
@@ -258,6 +258,12 @@ public class ScoringService {
         else if(value instanceof BigDecimal d)target.put(field,d); else target.put(field,value.toString());
     }
     private JsonNode read(String value) { try{return json.reader().with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).readTree(value);}catch(Exception e){throw new IllegalStateException("Не удалось прочитать сохранённый снимок",e);} }
+    private JsonNode publicMetrics(JsonNode document) {
+        ObjectNode result=(ObjectNode)document.deepCopy();
+        for(String field:List.of("avgAgeDays","maxAgeDays","redundantCopyCount","deduplicationFactor","categoryDuplicateBytes"))
+            if(!result.has(field))result.putNull(field);
+        return result;
+    }
     private static void page(int page,int size) {if(page<0||size<1||size>100)throw invalid();}
     private static PageResponse<JsonNode> response(List<JsonNode> items,int page,int size,long count) {return new PageResponse<>(items,page,size,count,(int)((count+size-1)/size));}
     private static InvalidRequestException invalid(){return new InvalidRequestException("Некорректные параметры расчёта Ecology");}

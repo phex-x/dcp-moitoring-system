@@ -1,9 +1,9 @@
-# Контракт поддерживается вручную. Изменяйте вместе с HTTP API; сборка его не перезаписывает.
+# Редактируется вручную вместе с HTTP API.
 openapi: 3.0.3
 info:
   title: Monitoring Service API
-  description: Инфраструктура ЦОД, источники, сбор и импорт измерений, панель мониторинга. Требуется access token RS256 JWT
-    от auth-service. Роли указаны у операций.
+  description: Инфраструктура ЦОД, источники, сбор и импорт измерений, панель мониторинга. Требуется access token
+    RS256 JWT от auth-service. Роли указаны у операций.
   version: v1
 servers:
 - url: /
@@ -170,9 +170,9 @@ paths:
       tags:
       - Источники измерений
       summary: Собрать измерения из источника
-      description: 'Синхронный запуск сбора для ACTIVE-источника. Без тела или samplesPerServer используется 1 точка на сервер.
-        Ответ 200 содержит завершённый job: SUCCEEDED или FAILED; ошибка коллектора фиксируется в job и переводит источник
-        в UNAVAILABLE. Параллельный запуск — 409, неактивный источник — 422. Роли: ADMIN, STORAGE_ADMIN.'
+      description: 'Синхронный запуск сбора для ACTIVE-источника. Без тела или samplesPerServer используется 1 точка
+        на сервер. Ответ 200 содержит завершённый job: SUCCEEDED или FAILED; ошибка коллектора фиксируется в job
+        и переводит источник в UNAVAILABLE. Параллельный запуск — 409, неактивный источник — 422. Роли: ADMIN, STORAGE_ADMIN.'
       operationId: postSourcesIdSync
       parameters:
       - name: id
@@ -551,8 +551,8 @@ paths:
           minimum: 1
       - name: sort
         in: query
-        description: 'Поле,asc|desc. Поля: measuredAt,powerW,energyIntervalKwh,cpuLoadPct,qualityStatus,createdAt. По умолчанию
-          measuredAt,asc.'
+        description: 'Поле,asc|desc. Поля: measuredAt,powerW,energyIntervalKwh,cpuLoadPct,qualityStatus,createdAt.
+          По умолчанию measuredAt,asc.'
         required: false
         schema:
           type: array
@@ -592,8 +592,8 @@ paths:
       parameters:
       - name: Idempotency-Key
         in: header
-        description: Необязательный ключ идемпотентности. Повтор с тем же телом и субъектом JWT возвращает прежний результат
-          (201), без новых записей. Другое тело — 409. Несколько заголовков или неверный формат — 400.
+        description: Необязательный ключ идемпотентности. Повтор с тем же телом и субъектом JWT возвращает прежний
+          результат (201), без новых записей. Другое тело — 409. Несколько заголовков или неверный формат — 400.
         required: false
         schema:
           type: string
@@ -653,8 +653,8 @@ paths:
       parameters:
       - name: Idempotency-Key
         in: header
-        description: Необязательный ключ идемпотентности. Повтор с тем же телом и субъектом JWT возвращает прежний результат
-          (201), без новых записей. Другое тело — 409. Несколько заголовков или неверный формат — 400.
+        description: Необязательный ключ идемпотентности. Повтор с тем же телом и субъектом JWT возвращает прежний
+          результат (201), без новых записей. Другое тело — 409. Несколько заголовков или неверный формат — 400.
         required: false
         schema:
           type: string
@@ -903,8 +903,8 @@ paths:
       tags:
       - Источники измерений
       summary: Частично обновить источник измерений
-      description: 'Поля со значением null пропускаются. Роли: ADMIN, STORAGE_ADMIN. Из INACTIVE разрешён переход только в
-        ACTIVE или INACTIVE; остальные статусы переходят в любой статус источника.'
+      description: 'Поля со значением null пропускаются. Роли: ADMIN, STORAGE_ADMIN. Из INACTIVE разрешён переход
+        только в ACTIVE или INACTIVE; остальные статусы переходят в любой статус источника.'
       operationId: patchSourcesId
       parameters:
       - name: id
@@ -1060,8 +1060,8 @@ paths:
       tags:
       - Серверы
       summary: Частично обновить сервер
-      description: 'Поля со значением null пропускаются. Роли: ADMIN, STORAGE_ADMIN. DECOMMISSIONED — конечный статус; INACTIVE
-        не переходит напрямую в MAINTENANCE. Недопустимый переход — 422.'
+      description: 'Поля со значением null пропускаются. Роли: ADMIN, STORAGE_ADMIN. DECOMMISSIONED — конечный статус;
+        INACTIVE не переходит напрямую в MAINTENANCE. Недопустимый переход — 422.'
       operationId: patchServersId
       parameters:
       - name: id
@@ -1217,8 +1217,8 @@ paths:
       tags:
       - Стойки
       summary: Частично обновить стойку
-      description: 'Поля со значением null пропускаются. Роли: ADMIN, STORAGE_ADMIN. DECOMMISSIONED — конечный статус; INACTIVE
-        не переходит напрямую в MAINTENANCE. Недопустимый переход — 422.'
+      description: 'Поля со значением null пропускаются. Роли: ADMIN, STORAGE_ADMIN. DECOMMISSIONED — конечный статус;
+        INACTIVE не переходит напрямую в MAINTENANCE. Недопустимый переход — 422.'
       operationId: patchRacksId
       parameters:
       - name: id
@@ -1374,8 +1374,8 @@ paths:
       tags:
       - Центры обработки данных
       summary: Частично обновить ЦОД
-      description: 'Поля со значением null пропускаются. Роли: ADMIN, STORAGE_ADMIN. DECOMMISSIONED — конечный статус; INACTIVE
-        не переходит напрямую в MAINTENANCE. Недопустимый переход — 422.'
+      description: 'Поля со значением null пропускаются. Роли: ADMIN, STORAGE_ADMIN. DECOMMISSIONED — конечный статус;
+        INACTIVE не переходит напрямую в MAINTENANCE. Недопустимый переход — 422.'
       operationId: patchDataCentersId
       parameters:
       - name: id
@@ -1485,8 +1485,8 @@ paths:
       tags:
       - Измерения
       summary: Получить временной ряд измерений
-      description: 'Исходные точки без агрегации, постранично. page начинается с 0; size по умолчанию 100, максимум 100. Роли:
-        ADMIN, STORAGE_ADMIN, AUDITOR, DATA_STEWARD.'
+      description: 'Исходные точки без агрегации, постранично. page начинается с 0; size по умолчанию 100, максимум
+        100. Роли: ADMIN, STORAGE_ADMIN, AUDITOR, DATA_STEWARD.'
       operationId: getMeasurementsSeries
       parameters:
       - name: from
@@ -1621,8 +1621,8 @@ paths:
       tags:
       - Измерения
       summary: Получить агрегаты измерений
-      description: 'MIN/MAX/AVG мощности и сумма энергии по фильтрам, границы включительны. Все качества по умолчанию. Роли:
-        ADMIN, STORAGE_ADMIN, AUDITOR, DATA_STEWARD.'
+      description: 'MIN/MAX/AVG мощности и сумма энергии по фильтрам, границы включительны. Все качества по умолчанию.
+        Роли: ADMIN, STORAGE_ADMIN, AUDITOR, DATA_STEWARD.'
       operationId: getMeasurementsAggregate
       parameters:
       - name: from
@@ -1732,8 +1732,9 @@ paths:
       tags:
       - Панель мониторинга
       summary: Получить сводку энергопотребления ЦОД
-      description: 'Период from..to в ISO-8601 UTC. facilityEnergyKwh — энергия всего ЦОД в kWh для расчёта PUE; без неё pueAvailable=false.
-        Роли: ADMIN, STORAGE_ADMIN, AUDITOR.'
+      description: 'Период from..to в ISO-8601 UTC. facilityEnergyKwh — энергия всего ЦОД в kWh для расчёта PUE;
+        без неё pueAvailable=false. Роли: ADMIN, STORAGE_ADMIN, AUDITOR. Период summary/series не более366суток;
+        series максимум1000 UTC buckets включительно HOUR/DAY, превышение400 без усечения.'
       operationId: getDashboardDataCentersDatacenteridSummary
       parameters:
       - name: dataCenterId
@@ -1800,7 +1801,8 @@ paths:
       tags:
       - Панель мониторинга
       summary: Получить количество серверов ЦОД по статусам
-      description: 'Роли: ADMIN, STORAGE_ADMIN, AUDITOR.'
+      description: 'Роли: ADMIN, STORAGE_ADMIN, AUDITOR. Период summary/series не более366суток; series максимум1000
+        UTC buckets включительно HOUR/DAY, превышение400 без усечения.'
       operationId: getDashboardDataCentersDatacenteridServerStatus
       parameters:
       - name: dataCenterId
@@ -1846,8 +1848,9 @@ paths:
       tags:
       - Панель мониторинга
       summary: Получить агрегированный ряд мощности и энергии ЦОД
-      description: 'Интервал HOUR или DAY, период from..to в ISO-8601 UTC. Мощность в W, энергия в kWh. Роли: ADMIN, STORAGE_ADMIN,
-        AUDITOR.'
+      description: 'Интервал HOUR или DAY, период from..to в ISO-8601 UTC. Мощность в W, энергия в kWh. Роли: ADMIN,
+        STORAGE_ADMIN, AUDITOR. Период summary/series не более366суток; series максимум1000 UTC buckets включительно
+        HOUR/DAY, превышение400 без усечения.'
       operationId: getDashboardDataCentersDatacenteridPowerEnergySeries
       parameters:
       - name: dataCenterId
@@ -1984,38 +1987,13 @@ components:
   schemas:
     MonitoringProblem:
       type: object
-      description: Ошибка приложения в формате ProblemDetail. При валидации fields содержит ошибки полей.
-      properties:
+      properties: &id001
         type:
           type: string
-          example: about:blank
         title:
           type: string
         status:
           type: integer
-          format: int32
-        detail:
-          type: string
-        instance:
-          type: string
-        code:
-          type: string
-        fields:
-          type: object
-          additionalProperties: true
-          description: 'Ошибки полей: имя поля → сообщение'
-    MonitoringSecurityProblem:
-      type: object
-      description: Ошибка JWT/RBAC; поля detail и fields не используются.
-      properties:
-        type:
-          type: string
-          example: about:blank
-        title:
-          type: string
-        status:
-          type: integer
-          format: int32
         code:
           type: string
         message:
@@ -2029,6 +2007,38 @@ components:
           type: array
           items:
             type: object
+            properties:
+              field:
+                type: string
+              message:
+                type: string
+            required:
+            - field
+            - message
+        detail:
+          type: string
+          description: Безопасный совместимый alias message.
+      required:
+      - type
+      - title
+      - status
+      - code
+      - message
+      - traceId
+      - timestamp
+      - details
+    MonitoringSecurityProblem:
+      type: object
+      properties: *id001
+      required:
+      - type
+      - title
+      - status
+      - code
+      - message
+      - traceId
+      - timestamp
+      - details
     MeasurementSourceRequest:
       type: object
       properties:

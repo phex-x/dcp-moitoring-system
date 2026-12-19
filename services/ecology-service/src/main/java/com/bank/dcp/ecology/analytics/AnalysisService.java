@@ -60,7 +60,7 @@ public class AnalysisService {
     }
     public JsonNode summary(AnalysisSnapshot s) {
         var n=node(); n.put("id",s.id().toString()); if(s.sourceId()==null)n.putNull("sourceId");else n.put("sourceId",s.sourceId().toString()); n.put("createdAt",s.createdAt().toString());
-        for(String f:List.of("methodVersion","basis","catalogAsOf","objectCount","totalBytes","duplicateBytes","staleBytes","qualityScore"))n.set(f,s.document().path(f)); return n;
+        for(String f:List.of("methodVersion","basis","catalogAsOf","objectCount","totalBytes","duplicateBytes","staleBytes","qualityScore","avgAgeDays","maxAgeDays","redundantCopyCount","deduplicationFactor","categoryDuplicateBytes"))n.set(f,s.document().has(f)?s.document().get(f):NullNode.instance); return n;
     }
     public PageResponse<JsonNode> history(UUID sourceId,int page,int size) {
         page(page,size); String where=" where source_id is not distinct from ?::uuid";
@@ -148,6 +148,14 @@ public class AnalysisService {
         for(String field:List.of("duplicate","stale","expired"))d.set(field+"Rate",ratio(d.path(field+"Bytes"),d.path("totalBytes")));
         d.set("qualityScore",score(defects,checks));d.set("qualityCoverage",objects.isEmpty()?NullNode.instance:DecimalNode.valueOf(BigDecimal.valueOf(covered).divide(BigDecimal.valueOf(objects.size()),6,RoundingMode.HALF_UP)));
         d.set("avgAgeDays",ageCount==0?NullNode.instance:DecimalNode.valueOf(ageSum.divide(BigDecimal.valueOf(ageCount),6,RoundingMode.HALF_UP)));d.set("maxAgeDays",ageMax==null?NullNode.instance:DecimalNode.valueOf(ageMax));d.putNull("totalRecords").putNull("invalidRecordCount");
+        d.put("redundantCopyCount", duplicate.size());
+        JsonNode total=d.path("totalBytes"), duplicateBytes=d.path("duplicateBytes");
+        if(total.isNumber()&&duplicateBytes.isNumber()&&total.longValue()>duplicateBytes.longValue())
+            d.put("deduplicationFactor",total.decimalValue().divide(total.decimalValue().subtract(duplicateBytes.decimalValue()),6,RoundingMode.HALF_UP));
+        else d.putNull("deduplicationFactor");
+        Map<String,List<JsonNode>> duplicateCategories=new TreeMap<>();
+        for(String id:duplicate){JsonNode object=byId.get(id);String key=missing(object.path("category"))?"UNCATEGORIZED":object.path("category").asText();duplicateCategories.computeIfAbsent(key,k->new ArrayList<>()).add(object);}
+        var duplicateCategory=d.putObject("categoryDuplicateBytes");duplicateCategories.forEach((key,value)->duplicateCategory.set(key,sum(value)));
         var category=d.putObject("categoryBytes");categories.forEach((key,value)->category.set(key,sum(value)));return d;
     }
     private static boolean missing(JsonNode n){return n.isMissingNode()||n.isNull()||n.isTextual()&&n.asText().isBlank();}

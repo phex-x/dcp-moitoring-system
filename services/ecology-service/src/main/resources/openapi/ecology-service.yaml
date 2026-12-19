@@ -4,12 +4,18 @@ info:
   title: DCP Ecology API
   version: v1
   description: Ручной каталог источников и объектов данных. DELETE помечает запись INACTIVE. Внешние коннекторы,
-    Kafka и фактическое удаление данных не реализованы. Анализ метаданных metadata-v1, неизменяемые снимки, индекс, оценки хранения и рекомендации. Контракт поддерживается вручную.
+    Kafka и фактическое удаление данных не реализованы. Анализ метаданных metadata-v1, неизменяемые снимки, индекс,
+    оценки хранения и рекомендации. Контракт поддерживается вручную. Инвентаризация управляемого demo-источника,
+    retention с подтверждением/реальными demo-операциями и аудитом; Kafka read model измерений.
 servers:
 - url: /
 tags:
 - name: Источники каталога
 - name: Объекты каталога
+- name: Инвентаризация
+- name: Retention
+- name: Аудит
+- name: Kafka read model
 security:
 - bearerAuth: []
 paths:
@@ -1695,6 +1701,511 @@ paths:
         schema:
           type: string
           format: uuid
+  /api/v1/ecology/sources/{id}/inventory:
+    post:
+      operationId: runInventory
+      summary: Инвентаризировать управляемый demo-источник
+      description: 'Роли: ADMIN, DATA_STEWARD. Без тела. Seed один раз, до 5000 объектов, автоматический размер/checksum.
+        Replay ключа возвращает исходный job с replayed=true без новых событий и аудита; неподдерживаемый source422.'
+      tags:
+      - Инвентаризация
+      responses:
+        '201':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventoryJob'
+        '400':
+          $ref: '#/components/responses/AnalysisError400'
+        '401':
+          $ref: '#/components/responses/AnalysisError401'
+        '403':
+          $ref: '#/components/responses/AnalysisError403'
+        '404':
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
+        '422':
+          $ref: '#/components/responses/AnalysisError422'
+        '500':
+          $ref: '#/components/responses/AnalysisError500'
+        '200':
+          description: Повтор Idempotency-Key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventoryJob'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[A-Za-z0-9._:-]+$
+  /api/v1/ecology/inventory/jobs:
+    get:
+      operationId: listInventoryJobs
+      summary: Получить журнал инвентаризации
+      description: 'Роли: ADMIN, DATA_STEWARD, AUDITOR. '
+      tags:
+      - Инвентаризация
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventoryJobPage'
+        '400':
+          $ref: '#/components/responses/AnalysisError400'
+        '401':
+          $ref: '#/components/responses/AnalysisError401'
+        '403':
+          $ref: '#/components/responses/AnalysisError403'
+        '404':
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
+        '422':
+          $ref: '#/components/responses/AnalysisError422'
+        '500':
+          $ref: '#/components/responses/AnalysisError500'
+      parameters:
+      - name: sourceId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - SUCCEEDED
+          - FAILED
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Size'
+  /api/v1/ecology/inventory/jobs/{id}:
+    get:
+      operationId: getInventoryJob
+      summary: Получить результат инвентаризации
+      description: 'Роли: ADMIN, DATA_STEWARD, AUDITOR. '
+      tags:
+      - Инвентаризация
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventoryJob'
+        '400':
+          $ref: '#/components/responses/AnalysisError400'
+        '401':
+          $ref: '#/components/responses/AnalysisError401'
+        '403':
+          $ref: '#/components/responses/AnalysisError403'
+        '404':
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
+        '422':
+          $ref: '#/components/responses/AnalysisError422'
+        '500':
+          $ref: '#/components/responses/AnalysisError500'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /api/v1/ecology/retention-policies:
+    get:
+      operationId: listRetentionPolicies
+      summary: Получить политики хранения
+      description: 'Роли: ADMIN, DATA_STEWARD. '
+      tags:
+      - Retention
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetentionPolicyPage'
+        '400':
+          $ref: '#/components/responses/AnalysisError400'
+        '401':
+          $ref: '#/components/responses/AnalysisError401'
+        '403':
+          $ref: '#/components/responses/AnalysisError403'
+        '404':
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
+        '422':
+          $ref: '#/components/responses/AnalysisError422'
+        '500':
+          $ref: '#/components/responses/AnalysisError500'
+      parameters:
+      - name: sourceId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Size'
+    post:
+      operationId: createRetentionPolicy
+      summary: Создать политику хранения
+      description: 'Роли: ADMIN, DATA_STEWARD. '
+      tags:
+      - Retention
+      responses:
+        '201':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetentionPolicy'
+        '400':
+          $ref: '#/components/responses/AnalysisError400'
+        '401':
+          $ref: '#/components/responses/AnalysisError401'
+        '403':
+          $ref: '#/components/responses/AnalysisError403'
+        '404':
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
+        '422':
+          $ref: '#/components/responses/AnalysisError422'
+        '500':
+          $ref: '#/components/responses/AnalysisError500'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RetentionPolicyRequest'
+  /api/v1/ecology/retention-policies/{id}:
+    patch:
+      operationId: patchRetentionPolicy
+      summary: Изменить политику хранения
+      description: 'Роли: ADMIN, DATA_STEWARD. Изменение version требует повторного evaluate/approval ранее созданных
+        кандидатов.'
+      tags:
+      - Retention
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetentionPolicy'
+        '400':
+          $ref: '#/components/responses/AnalysisError400'
+        '401':
+          $ref: '#/components/responses/AnalysisError401'
+        '403':
+          $ref: '#/components/responses/AnalysisError403'
+        '404':
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
+        '422':
+          $ref: '#/components/responses/AnalysisError422'
+        '500':
+          $ref: '#/components/responses/AnalysisError500'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RetentionPolicyPatchRequest'
+  /api/v1/ecology/retention/evaluate:
+    post:
+      operationId: evaluateRetention
+      summary: Сформировать кандидатов retention
+      description: 'Роли: ADMIN, DATA_STEWARD. Не выполняет archive/delete. DELETE приоритетнее ARCHIVE; учитывает
+        retentionUntil и возраст. Повтор переиспользует неизменившиеся незавершённые actions; устаревшие отменяются.'
+      tags:
+      - Retention
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetentionEvaluation'
+        '400':
+          $ref: '#/components/responses/AnalysisError400'
+        '401':
+          $ref: '#/components/responses/AnalysisError401'
+        '403':
+          $ref: '#/components/responses/AnalysisError403'
+        '404':
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
+        '422':
+          $ref: '#/components/responses/AnalysisError422'
+        '500':
+          $ref: '#/components/responses/AnalysisError500'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RetentionEvaluationRequest'
+  /api/v1/ecology/retention/actions:
+    get:
+      operationId: listRetentionActions
+      summary: Получить действия retention
+      description: 'Роли: ADMIN, DATA_STEWARD, AUDITOR, STORAGE_ADMIN. '
+      tags:
+      - Retention
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetentionActionPage'
+        '400':
+          $ref: '#/components/responses/AnalysisError400'
+        '401':
+          $ref: '#/components/responses/AnalysisError401'
+        '403':
+          $ref: '#/components/responses/AnalysisError403'
+        '404':
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
+        '422':
+          $ref: '#/components/responses/AnalysisError422'
+        '500':
+          $ref: '#/components/responses/AnalysisError500'
+      parameters:
+      - name: sourceId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: policyId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - PENDING_APPROVAL
+          - APPROVED
+          - EXECUTED
+          - CANCELLED
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Size'
+  /api/v1/ecology/retention/actions/{id}/approve:
+    post:
+      operationId: approveRetentionAction
+      summary: Подтвердить действие retention
+      description: 'Роли: ADMIN, STORAGE_ADMIN. Actor из JWT. Повтор APPROVED/EXECUTED идемпотентен.'
+      tags:
+      - Retention
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetentionAction'
+        '400':
+          $ref: '#/components/responses/AnalysisError400'
+        '401':
+          $ref: '#/components/responses/AnalysisError401'
+        '403':
+          $ref: '#/components/responses/AnalysisError403'
+        '404':
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
+        '422':
+          $ref: '#/components/responses/AnalysisError422'
+        '500':
+          $ref: '#/components/responses/AnalysisError500'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /api/v1/ecology/retention/actions/{id}/execute:
+    post:
+      operationId: executeRetentionAction
+      summary: Исполнить подтверждённое действие
+      description: 'Роли: ADMIN, STORAGE_ADMIN. Только APPROVED, stale basis/policy422. ARCHIVE переносит реальные
+        demo bytes в архив, DELETE удаляет bytes. История каталога сохраняется; действие/bytes/audit атомарны. Повтор
+        EXECUTED идемпотентен.'
+      tags:
+      - Retention
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetentionAction'
+        '400':
+          $ref: '#/components/responses/AnalysisError400'
+        '401':
+          $ref: '#/components/responses/AnalysisError401'
+        '403':
+          $ref: '#/components/responses/AnalysisError403'
+        '404':
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
+        '422':
+          $ref: '#/components/responses/AnalysisError422'
+        '500':
+          $ref: '#/components/responses/AnalysisError500'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /api/v1/ecology/audit/events:
+    get:
+      operationId: listEcologyAudit
+      summary: Получить журнал аудита Ecology
+      description: 'Роли: ADMIN, AUDITOR. Append-only журнал inventory/policy/retention; без payload bytes и секретов.'
+      tags:
+      - Аудит
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EcologyAuditEventPage'
+        '400':
+          $ref: '#/components/responses/AnalysisError400'
+        '401':
+          $ref: '#/components/responses/AnalysisError401'
+        '403':
+          $ref: '#/components/responses/AnalysisError403'
+        '404':
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
+        '422':
+          $ref: '#/components/responses/AnalysisError422'
+        '500':
+          $ref: '#/components/responses/AnalysisError500'
+      parameters:
+      - name: actorUserId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: action
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 64
+      - name: resourceType
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 64
+      - name: resourceId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Size'
+  /api/v1/ecology/monitoring/server-latest/{serverId}:
+    get:
+      operationId: getMonitoringLatest
+      summary: Получить последнее измерение из Kafka read model
+      description: 'Роли: ADMIN, STORAGE_ADMIN, DATA_STEWARD, AUDITOR, USER. Заполняется consumer с inbox idempotency;
+        старые события не переписывают новые. Каталог Ecology не создаётся из measurement events.'
+      tags:
+      - Kafka read model
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MonitoringLatestMeasurement'
+        '400':
+          $ref: '#/components/responses/AnalysisError400'
+        '401':
+          $ref: '#/components/responses/AnalysisError401'
+        '403':
+          $ref: '#/components/responses/AnalysisError403'
+        '404':
+          $ref: '#/components/responses/AnalysisError404'
+        '409':
+          $ref: '#/components/responses/AnalysisError409'
+        '422':
+          $ref: '#/components/responses/AnalysisError422'
+        '500':
+          $ref: '#/components/responses/AnalysisError500'
+      parameters:
+      - name: serverId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
 components:
   securitySchemes:
     bearerAuth:
@@ -2418,8 +2929,8 @@ components:
       required:
       - name
       additionalProperties: false
-      description: Хотя бы одно правило обязательно; строки trim. Профиль проверяет только метаданные. Списки без значения
-        считаются пустыми; allowedDataTypes сравнивается без учёта регистра.
+      description: Хотя бы одно правило обязательно; строки trim. Профиль проверяет только метаданные. Списки без
+        значения считаются пустыми; allowedDataTypes сравнивается без учёта регистра.
     QualityProfile:
       type: object
       properties:
@@ -2533,6 +3044,34 @@ components:
           minimum: 0
           maximum: 100
           nullable: true
+        avgAgeDays: &id001
+          type: number
+          minimum: 0
+          nullable: true
+        maxAgeDays: &id002
+          type: number
+          minimum: 0
+          nullable: true
+        redundantCopyCount: &id003
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+        deduplicationFactor: &id004
+          type: number
+          minimum: 1
+          description: Модельный totalBytes/(totalBytes-duplicateBytes), HALF_UP scale6; null при неизвестных входах
+            или неположительном знаменателе. Не физический compression factor.
+          nullable: true
+        categoryDuplicateBytes: &id005
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+            minimum: 0
+            nullable: true
+          description: Суммы размеров только duplicate IDs по категориям; unknown в категории даёт null.
+          nullable: true
       required:
       - id
       - sourceId
@@ -2545,6 +3084,11 @@ components:
       - duplicateBytes
       - staleBytes
       - qualityScore
+      - avgAgeDays
+      - maxAgeDays
+      - redundantCopyCount
+      - deduplicationFactor
+      - categoryDuplicateBytes
     DuplicateGroup:
       type: object
       properties:
@@ -2578,8 +3122,8 @@ components:
       - memberIds
       - duplicateObjectIds
       - duplicateBytes
-      description: Точное совпадение сохранённых checksum, >=2 объектов. Canonical — минимальный строковый UUID; duplicateBytes
-        исключает canonical и равен null при неизвестном размере любого дубликата.
+      description: Точное совпадение сохранённых checksum, >=2 объектов. Canonical — минимальный строковый UUID;
+        duplicateBytes исключает canonical и равен null при неизвестном размере любого дубликата.
     VersionGroup:
       type: object
       properties:
@@ -2603,8 +3147,8 @@ components:
       - rootObjectId
       - memberIds
       - currentObjectId
-      description: 'Lineage только внутри выбранного ACTIVE snapshot. Current: максимальный известный versionNo, tie
-        id ASC; null если все версии неизвестны. Версии сами по себе не считаются освобождаемыми.'
+      description: 'Lineage только внутри выбранного ACTIVE snapshot. Current: максимальный известный versionNo,
+        tie id ASC; null если все версии неизвестны. Версии сами по себе не считаются освобождаемыми.'
     DarkCandidate:
       type: object
       properties:
@@ -2763,9 +3307,9 @@ components:
       - periodStart
       - periodEnd
       additionalProperties: false
-      description: Ручной атомарный run+metrics+index+recommendations. start<end, период <=366 дней; это период оценки
-        хранения текущего snapshot, а не реконструкция каталога. Профили выбираются явно и покрывают весь период по
-        UTC date, end исключён.
+      description: Ручной атомарный run+metrics+index+recommendations. start<end, период <=366 дней; это период
+        оценки хранения текущего snapshot, а не реконструкция каталога. Профили выбираются явно и покрывают весь
+        период по UTC date, end исключён.
     CostProfileRequest:
       type: object
       properties:
@@ -2806,8 +3350,8 @@ components:
       - costPerGbMonth
       - currency
       additionalProperties: false
-      description: Ручной коэффициент стоимости за decimal GB (10^9 bytes) / 30-дневный месяц. validTo>=validFrom, границы
-        включены. Не рыночная цена по умолчанию.
+      description: Ручной коэффициент стоимости за decimal GB (10^9 bytes) / 30-дневный месяц. validTo>=validFrom,
+        границы включены. Не рыночная цена по умолчанию.
     EnergyFactorRequest:
       type: object
       properties:
@@ -3014,9 +3558,9 @@ components:
       - methodVersion
       - calculatedAt
       - completeness
-      description: V=100*max(0,1-totalBytes/budget), R=100*(1-duplicateRate), F=100*(1-staleRate), Q=qualityScore. Scores
-        clamp 0..100, 3 знака, HALF_UP; integral=sum(weight*score), null для пустого каталога/неизвестного score с положительным
-        весом.
+      description: V=100*max(0,1-totalBytes/budget), R=100*(1-duplicateRate), F=100*(1-staleRate), Q=qualityScore.
+        Scores clamp 0..100, 3 знака, HALF_UP; integral=sum(weight*score), null для пустого каталога/неизвестного
+        score с положительным весом.
     Metrics:
       type: object
       properties:
@@ -3166,6 +3710,11 @@ components:
           minimum: 0
           maximum: 100
           nullable: true
+        avgAgeDays: *id001
+        maxAgeDays: *id002
+        redundantCopyCount: *id003
+        deduplicationFactor: *id004
+        categoryDuplicateBytes: *id005
       required:
       - id
       - analysisRunId
@@ -3201,10 +3750,15 @@ components:
       - costProfile
       - energyFactor
       - ecologyIndex
+      - avgAgeDays
+      - maxAgeDays
+      - redundantCopyCount
+      - deduplicationFactor
+      - categoryDuplicateBytes
       description: Неизменяемый снимок metadata-v1. Неизвестная сумма null; reclaimable — union duplicate/stale/expired
-        без повторного счёта. Cost/energy=bytes/10^9 * coefficient * periodSeconds/2592000; HALF_UP 6 знаков. Нет профиля/коэффициента
-        — null. growthBytes относительно latest metric той же точной scope; null без сравнения. totalRecords/invalidRecordCount
-        всегда null; category без имени UNCATEGORIZED.
+        без повторного счёта. Cost/energy=bytes/10^9 * coefficient * periodSeconds/2592000; HALF_UP 6 знаков. Нет
+        профиля/коэффициента — null. growthBytes относительно latest metric той же точной scope; null без сравнения.
+        totalRecords/invalidRecordCount всегда null; category без имени UNCATEGORIZED.
     Recommendation:
       type: object
       properties:
@@ -3271,8 +3825,8 @@ components:
       - resolvedAt
       description: Одна запись на объект union; приоритет причины duplicate>expired>stale. Неизвестный размер сохраняет
         рекомендацию с null estimates. Apply только отмечает APPLIED, не меняет каталог, расчёт или реальные данные.
-        Повторный apply сохраняет resolvedAt. Оценки по объектам округлены до 6 знаков; распределение по objectId ASC
-        ограничено оставшимся общим потенциалом снимка.
+        Повторный apply сохраняет resolvedAt. Оценки по объектам округлены до 6 знаков; распределение по objectId
+        ASC ограничено оставшимся общим потенциалом снимка.
     EcologyReport:
       type: object
       properties:
@@ -3611,6 +4165,482 @@ components:
           format: int64
           minimum: 0
           maximum: 5000
+        totalPages:
+          type: integer
+          minimum: 0
+      required:
+      - items
+      - page
+      - size
+      - totalElements
+      - totalPages
+    InventoryJob:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        sourceId:
+          type: string
+          format: uuid
+        actorUserId:
+          type: string
+          format: uuid
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+          - SUCCEEDED
+          - FAILED
+        foundCount:
+          type: integer
+          format: int64
+          minimum: 0
+        createdCount:
+          type: integer
+          format: int64
+          minimum: 0
+        updatedCount:
+          type: integer
+          format: int64
+          minimum: 0
+        deletedCount:
+          type: integer
+          format: int64
+          minimum: 0
+        errorMessage:
+          type: string
+          nullable: true
+        replayed:
+          type: boolean
+      required:
+      - id
+      - sourceId
+      - actorUserId
+      - startedAt
+      - finishedAt
+      - status
+      - foundCount
+      - createdCount
+      - updatedCount
+      - deletedCount
+      - errorMessage
+    RetentionPolicyRequest:
+      type: object
+      properties:
+        sourceId: &id006
+          type: string
+          format: uuid
+        name: &id007
+          type: string
+          minLength: 1
+          maxLength: 120
+        category: &id008
+          type: string
+          maxLength: 100
+          nullable: true
+        retentionDays: &id009
+          type: integer
+          minimum: 1
+          maximum: 36500
+        archiveAfterDays: &id010
+          type: integer
+          minimum: 0
+          maximum: 36500
+          nullable: true
+        deleteAfterDays: &id011
+          type: integer
+          minimum: 1
+          maximum: 36500
+          nullable: true
+        approvalRequired: &id012
+          type: boolean
+          default: true
+        active: &id013
+          type: boolean
+          default: true
+      required:
+      - sourceId
+      - name
+      - retentionDays
+      additionalProperties: false
+      description: Обязателен хотя бы один порог archive/delete; deleteAfterDays>=retentionDays и >=archiveAfterDays.
+        Только управляемый source OTHER/demo://default.
+    RetentionPolicyPatchRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+          nullable: true
+        category:
+          type: string
+          maxLength: 100
+          nullable: true
+        retentionDays:
+          type: integer
+          minimum: 1
+          maximum: 36500
+          nullable: true
+        archiveAfterDays:
+          type: integer
+          minimum: 0
+          maximum: 36500
+          nullable: true
+        deleteAfterDays:
+          type: integer
+          minimum: 1
+          maximum: 36500
+          nullable: true
+        approvalRequired:
+          type: boolean
+          default: true
+          nullable: true
+        active:
+          type: boolean
+          default: true
+          nullable: true
+      required: []
+      additionalProperties: false
+      description: null/отсутствие не меняет поле; version растёт только при действительном изменении. sourceId
+        immutable.
+    RetentionPolicy:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        sourceId: *id006
+        name: *id007
+        category: *id008
+        retentionDays: *id009
+        archiveAfterDays: *id010
+        deleteAfterDays: *id011
+        approvalRequired: *id012
+        active: *id013
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - sourceId
+      - name
+      - category
+      - retentionDays
+      - archiveAfterDays
+      - deleteAfterDays
+      - approvalRequired
+      - active
+      - version
+      - createdAt
+      - updatedAt
+    RetentionAction:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        policyId:
+          type: string
+          format: uuid
+        objectId:
+          type: string
+          format: uuid
+        sourceId:
+          type: string
+          format: uuid
+        action:
+          type: string
+          enum:
+          - ARCHIVE
+          - DELETE
+        status:
+          type: string
+          enum:
+          - PENDING_APPROVAL
+          - APPROVED
+          - EXECUTED
+          - CANCELLED
+        policyVersion:
+          type: integer
+          format: int64
+          minimum: 1
+        basis:
+          type: object
+          additionalProperties: true
+        createdAt:
+          type: string
+          format: date-time
+        approvedBy:
+          type: string
+          format: uuid
+          nullable: true
+        approvedAt:
+          type: string
+          format: date-time
+          nullable: true
+        executedAt:
+          type: string
+          format: date-time
+          nullable: true
+        result:
+          type: string
+          nullable: true
+      required:
+      - id
+      - policyId
+      - objectId
+      - sourceId
+      - action
+      - status
+      - policyVersion
+      - basis
+      - createdAt
+      - approvedBy
+      - approvedAt
+      - executedAt
+      - result
+    RetentionEvaluationRequest:
+      type: object
+      properties:
+        policyId:
+          type: string
+          format: uuid
+      required:
+      - policyId
+      additionalProperties: false
+    RetentionEvaluation:
+      type: object
+      properties:
+        policyId:
+          type: string
+          format: uuid
+        asOf:
+          type: string
+          format: date-time
+        scannedCount:
+          type: integer
+          format: int64
+          minimum: 0
+        createdCount:
+          type: integer
+          format: int64
+          minimum: 0
+        reusedCount:
+          type: integer
+          format: int64
+          minimum: 0
+        cancelledCount:
+          type: integer
+          format: int64
+          minimum: 0
+      required:
+      - policyId
+      - asOf
+      - scannedCount
+      - createdCount
+      - reusedCount
+      - cancelledCount
+    EcologyAuditEvent:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        actorUserId:
+          type: string
+          format: uuid
+        action:
+          type: string
+        resourceType:
+          type: string
+        resourceId:
+          type: string
+          format: uuid
+          nullable: true
+        beforeState:
+          type: object
+          additionalProperties: true
+          nullable: true
+        afterState:
+          type: object
+          additionalProperties: true
+          nullable: true
+        ip:
+          type: string
+          nullable: true
+        traceId:
+          type: string
+        occurredAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - actorUserId
+      - action
+      - resourceType
+      - resourceId
+      - beforeState
+      - afterState
+      - ip
+      - traceId
+      - occurredAt
+    MonitoringLatestMeasurement:
+      type: object
+      properties:
+        measurementId:
+          type: string
+          format: uuid
+        serverId:
+          type: string
+          format: uuid
+        sourceId:
+          type: string
+          format: uuid
+        dataCenterId:
+          type: string
+          format: uuid
+        rackId:
+          type: string
+          format: uuid
+        measuredAt:
+          type: string
+          format: date-time
+        powerW:
+          type: number
+          minimum: 0
+        energyIntervalKwh:
+          type: number
+          minimum: 0
+          nullable: true
+        qualityStatus:
+          type: string
+          enum:
+          - VALID
+          - WARNING
+          - INVALID
+      required:
+      - measurementId
+      - serverId
+      - sourceId
+      - dataCenterId
+      - rackId
+      - measuredAt
+      - powerW
+      - energyIntervalKwh
+      - qualityStatus
+    InventoryJobPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/InventoryJob'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
+      required:
+      - items
+      - page
+      - size
+      - totalElements
+      - totalPages
+    RetentionPolicyPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RetentionPolicy'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
+      required:
+      - items
+      - page
+      - size
+      - totalElements
+      - totalPages
+    RetentionActionPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RetentionAction'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
+      required:
+      - items
+      - page
+      - size
+      - totalElements
+      - totalPages
+    EcologyAuditEventPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/EcologyAuditEvent'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
         totalPages:
           type: integer
           minimum: 0
