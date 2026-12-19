@@ -1,9 +1,1295 @@
+# Редактируется вручную вместе с HTTP API; генерации из Java нет.
 openapi: 3.0.3
 info:
   title: DCP Ecology API
   version: v1
-  description: Каркас сервиса экологического анализа. Бизнес API пока не реализован; каталог оборудования и экологические расчёты будут добавлены отдельно.
+  description: Ручной каталог источников и объектов данных. DELETE помечает запись INACTIVE. Внешние коннекторы,
+    Kafka, анализ и фактическое удаление данных не реализованы в этом этапе. Контракт поддерживается вручную.
 servers:
-  - url: /
-paths: {}
-components: {}
+- url: /
+tags:
+- name: Источники каталога
+- name: Объекты каталога
+security:
+- bearerAuth: []
+paths:
+  /api/v1/ecology/sources:
+    get:
+      operationId: listDataSources
+      summary: Получить список источников
+      description: 'Роли: ADMIN, DATA_STEWARD, AUDITOR. Фильтры объединяются AND, пагинация и сортировка в БД.'
+      tags:
+      - Источники каталога
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataSourcePage'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, JSON, фильтры, даты, page/size/sort или unknown/immutable
+            поля.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный RS256 JWT.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '500':
+          description: INTERNAL_ERROR — внутренняя ошибка без раскрытия подробностей.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Size'
+      - $ref: '#/components/parameters/IncludeInactive'
+      - name: sort
+        in: query
+        required: false
+        description: 'Одно поле name,type,status,department,createdAt,updatedAt с направлением asc/desc: field,asc.
+          По умолчанию name,asc; добавляется id ASC. NULL: PostgreSQL ASC LAST/DESC FIRST.'
+        schema:
+          type: string
+          default: name,asc
+      - name: name
+        in: query
+        required: false
+        description: Регистронезависимое вхождение после trim. Пустой фильтр игнорируется, % и _ — буквальные символы.
+        schema:
+          type: string
+      - name: type
+        in: query
+        required: false
+        description: Точный тип источника.
+        schema:
+          type: string
+          enum:
+          - DATABASE
+          - OBJECT_STORAGE
+          - FILE_SYSTEM
+          - API
+          - OTHER
+      - name: ownerUserId
+        in: query
+        required: false
+        description: UUID владельца.
+        schema:
+          type: string
+          format: uuid
+      - name: department
+        in: query
+        required: false
+        description: Регистронезависимое вхождение после trim. Пустой фильтр игнорируется, % и _ — буквальные символы.
+        schema:
+          type: string
+      - name: status
+        in: query
+        required: false
+        description: Явный статус; без него и includeInactive=false выбирается ACTIVE.
+        schema:
+          type: string
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - UNAVAILABLE
+    post:
+      operationId: createDataSource
+      summary: Создать источник
+      description: 'Роли: ADMIN, DATA_STEWARD. Имя не уникально. Начальный статус ACTIVE.'
+      tags:
+      - Источники каталога
+      responses:
+        '201':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataSourceResponse'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, JSON, фильтры, даты, page/size/sort или unknown/immutable
+            поля.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный RS256 JWT.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '500':
+          description: INTERNAL_ERROR — внутренняя ошибка без раскрытия подробностей.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DataSourceCreateRequest'
+  /api/v1/ecology/sources/{id}:
+    get:
+      operationId: getDataSource
+      summary: Получить источник по UUID
+      description: 'Роли: ADMIN, DATA_STEWARD, AUDITOR. Фильтры объединяются AND, пагинация и сортировка в БД. Неактуальная
+        карточка без includeInactive=true даёт 404.'
+      tags:
+      - Источники каталога
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataSourceResponse'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, JSON, фильтры, даты, page/size/sort или unknown/immutable
+            поля.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный RS256 JWT.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '404':
+          description: NOT_FOUND — запись/родитель отсутствует либо non-ACTIVE карточка скрыта.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '500':
+          description: INTERNAL_ERROR — внутренняя ошибка без раскрытия подробностей.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/IncludeInactive'
+    patch:
+      operationId: patchDataSource
+      summary: Изменить источник
+      description: 'Роли: ADMIN, DATA_STEWARD. Частичное изменение: null и отсутствующее поле не меняют значение;
+        {} — без изменений. Optional строки из пробелов очищаются в null; metadata:{} очищает содержимое. Необязательные
+        числа/UUID/даты нельзя очистить null. Неизвестные/immutable поля отклоняются 400. PATCH status=ACTIVE восстанавливает
+        источник.'
+      tags:
+      - Источники каталога
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataSourceResponse'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, JSON, фильтры, даты, page/size/sort или unknown/immutable
+            поля.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный RS256 JWT.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '404':
+          description: NOT_FOUND — запись/родитель отсутствует либо non-ACTIVE карточка скрыта.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '500':
+          description: INTERNAL_ERROR — внутренняя ошибка без раскрытия подробностей.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DataSourcePatchRequest'
+    delete:
+      operationId: deactivateDataSource
+      summary: Деактивировать источник
+      description: 'Роли: ADMIN, DATA_STEWARD. Строка и ссылки сохраняются, повтор DELETE существующей записи даёт
+        204. Статусы дочерних объектов не изменяются.'
+      tags:
+      - Источники каталога
+      responses:
+        '204':
+          description: Запись помечена INACTIVE; тела ответа нет.
+        '400':
+          description: VALIDATION_ERROR — неверные поля, JSON, фильтры, даты, page/size/sort или unknown/immutable
+            поля.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный RS256 JWT.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '404':
+          description: NOT_FOUND — запись/родитель отсутствует либо non-ACTIVE карточка скрыта.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '500':
+          description: INTERNAL_ERROR — внутренняя ошибка без раскрытия подробностей.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+      parameters:
+      - $ref: '#/components/parameters/Id'
+  /api/v1/ecology/data-objects:
+    get:
+      operationId: listDataObjects
+      summary: Получить список объектов
+      description: 'Роли: ADMIN, DATA_STEWARD, AUDITOR. Фильтры объединяются AND, пагинация и сортировка в БД.'
+      tags:
+      - Объекты каталога
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataObjectPage'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, JSON, фильтры, даты, page/size/sort или unknown/immutable
+            поля.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный RS256 JWT.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '500':
+          description: INTERNAL_ERROR — внутренняя ошибка без раскрытия подробностей.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/Size'
+      - $ref: '#/components/parameters/IncludeInactive'
+      - name: sort
+        in: query
+        required: false
+        description: 'Одно поле name,sizeBytes,recordCount,createdAtSource,modifiedAtSource,lastAccessedAt,discoveredAt,updatedAt,status,versionNo
+          с направлением asc/desc: field,asc. По умолчанию name,asc; добавляется id ASC. NULL: PostgreSQL ASC LAST/DESC
+          FIRST.'
+        schema:
+          type: string
+          default: name,asc
+      - name: sourceId
+        in: query
+        required: false
+        description: UUID источника. Неизвестный UUID даёт пустой список.
+        schema:
+          type: string
+          format: uuid
+      - name: name
+        in: query
+        required: false
+        description: Регистронезависимое вхождение после trim. Пустой фильтр игнорируется, % и _ — буквальные символы.
+        schema:
+          type: string
+      - name: category
+        in: query
+        required: false
+        description: Регистронезависимое вхождение после trim. Пустой фильтр игнорируется, % и _ — буквальные символы.
+        schema:
+          type: string
+      - name: dataType
+        in: query
+        required: false
+        description: Регистронезависимое точное совпадение после trim.
+        schema:
+          type: string
+      - name: owner
+        in: query
+        required: false
+        description: Регистронезависимое вхождение после trim. Пустой фильтр игнорируется, % и _ — буквальные символы.
+        schema:
+          type: string
+      - name: checksum
+        in: query
+        required: false
+        description: Точная SHA-256, регистр не учитывается.
+        schema:
+          type: string
+          minLength: 64
+          maxLength: 64
+          pattern: ^[a-fA-F0-9]{64}$
+      - name: createdFrom
+        in: query
+        required: false
+        description: Включительная граница времени внешнего источника. from <= to; NULL значения не совпадают с
+          диапазоном.
+        schema:
+          type: string
+          format: date-time
+      - name: createdTo
+        in: query
+        required: false
+        description: Включительная граница времени внешнего источника. from <= to; NULL значения не совпадают с
+          диапазоном.
+        schema:
+          type: string
+          format: date-time
+      - name: modifiedFrom
+        in: query
+        required: false
+        description: Включительная граница времени внешнего источника. from <= to; NULL значения не совпадают с
+          диапазоном.
+        schema:
+          type: string
+          format: date-time
+      - name: modifiedTo
+        in: query
+        required: false
+        description: Включительная граница времени внешнего источника. from <= to; NULL значения не совпадают с
+          диапазоном.
+        schema:
+          type: string
+          format: date-time
+      - name: lastAccessedFrom
+        in: query
+        required: false
+        description: Включительная граница времени внешнего источника. from <= to; NULL значения не совпадают с
+          диапазоном.
+        schema:
+          type: string
+          format: date-time
+      - name: lastAccessedTo
+        in: query
+        required: false
+        description: Включительная граница времени внешнего источника. from <= to; NULL значения не совпадают с
+          диапазоном.
+        schema:
+          type: string
+          format: date-time
+      - name: minSizeBytes
+        in: query
+        required: false
+        description: Включительная граница размера. min <= max; NULL значения не совпадают.
+        schema:
+          type: integer
+          format: int64
+          description: ''
+          minimum: 0
+      - name: maxSizeBytes
+        in: query
+        required: false
+        description: Включительная граница размера. min <= max; NULL значения не совпадают.
+        schema:
+          type: integer
+          format: int64
+          description: ''
+          minimum: 0
+      - name: status
+        in: query
+        required: false
+        description: Явный статус; имеет приоритет над includeInactive.
+        schema:
+          type: string
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - ARCHIVED
+    post:
+      operationId: createDataObject
+      summary: Создать объект
+      description: 'Роли: ADMIN, DATA_STEWARD. Источник должен быть ACTIVE; родитель — ACTIVE и того же источника.
+        Повтор внешнего ID даёт 409.'
+      tags:
+      - Объекты каталога
+      responses:
+        '201':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataObjectResponse'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, JSON, фильтры, даты, page/size/sort или unknown/immutable
+            поля.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный RS256 JWT.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '404':
+          description: NOT_FOUND — запись/родитель отсутствует либо non-ACTIVE карточка скрыта.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '409':
+          description: RESOURCE_CONFLICT — внешняя идентичность уже существует, включая soft-deleted запись.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '422':
+          description: BUSINESS_RULE_VIOLATION — источник не ACTIVE либо родитель не ACTIVE/из другого источника.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '500':
+          description: INTERNAL_ERROR — внутренняя ошибка без раскрытия подробностей.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DataObjectCreateRequest'
+  /api/v1/ecology/data-objects/{id}:
+    get:
+      operationId: getDataObject
+      summary: Получить объект по UUID
+      description: 'Роли: ADMIN, DATA_STEWARD, AUDITOR. Фильтры объединяются AND, пагинация и сортировка в БД. Неактуальная
+        карточка без includeInactive=true даёт 404.'
+      tags:
+      - Объекты каталога
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataObjectResponse'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, JSON, фильтры, даты, page/size/sort или unknown/immutable
+            поля.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный RS256 JWT.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '404':
+          description: NOT_FOUND — запись/родитель отсутствует либо non-ACTIVE карточка скрыта.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '500':
+          description: INTERNAL_ERROR — внутренняя ошибка без раскрытия подробностей.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/IncludeInactive'
+    patch:
+      operationId: patchDataObject
+      summary: Изменить объект
+      description: 'Роли: ADMIN, DATA_STEWARD. Частичное изменение: null и отсутствующее поле не меняют значение;
+        {} — без изменений. Optional строки из пробелов очищаются в null; metadata:{} очищает содержимое. Необязательные
+        числа/UUID/даты нельзя очистить null. Неизвестные/immutable поля отклоняются 400. Источник должен быть ACTIVE.'
+      tags:
+      - Объекты каталога
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataObjectResponse'
+        '400':
+          description: VALIDATION_ERROR — неверные поля, JSON, фильтры, даты, page/size/sort или unknown/immutable
+            поля.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный RS256 JWT.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '404':
+          description: NOT_FOUND — запись/родитель отсутствует либо non-ACTIVE карточка скрыта.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '409':
+          description: RESOURCE_CONFLICT — внешняя идентичность уже существует, включая soft-deleted запись.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '422':
+          description: BUSINESS_RULE_VIOLATION — источник не ACTIVE либо родитель не ACTIVE/из другого источника.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '500':
+          description: INTERNAL_ERROR — внутренняя ошибка без раскрытия подробностей.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DataObjectPatchRequest'
+    delete:
+      operationId: deactivateDataObject
+      summary: Деактивировать объект
+      description: 'Роли: ADMIN, DATA_STEWARD. Строка и ссылки сохраняются, повтор DELETE существующей записи даёт
+        204. Допустимо при любом статусе источника.'
+      tags:
+      - Объекты каталога
+      responses:
+        '204':
+          description: Запись помечена INACTIVE; тела ответа нет.
+        '400':
+          description: VALIDATION_ERROR — неверные поля, JSON, фильтры, даты, page/size/sort или unknown/immutable
+            поля.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '401':
+          description: AUTHENTICATION_ERROR — требуется действительный RS256 JWT.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '403':
+          description: AUTHORIZATION_ERROR — недостаточно прав.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '404':
+          description: NOT_FOUND — запись/родитель отсутствует либо non-ACTIVE карточка скрыта.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+        '500':
+          description: INTERNAL_ERROR — внутренняя ошибка без раскрытия подробностей.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/EcologyProblem'
+      parameters:
+      - $ref: '#/components/parameters/Id'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Page:
+      name: page
+      in: query
+      required: false
+      description: Номер страницы с нуля.
+      schema:
+        type: integer
+        format: int32
+        minimum: 0
+        default: 0
+    Size:
+      name: size
+      in: query
+      required: false
+      description: Размер страницы 1–100.
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 100
+        default: 20
+    IncludeInactive:
+      name: includeInactive
+      in: query
+      required: false
+      description: 'Без status: false — только ACTIVE; true — все статусы. Для карточки true разрешает просмотр
+        non-ACTIVE. Явный status приоритетнее.'
+      schema:
+        type: boolean
+        default: false
+    Id:
+      name: id
+      in: path
+      required: true
+      description: UUID записи каталога.
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    DataSourceCreateRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          description: Название, trim; непустое.
+          maxLength: 150
+          pattern: \S
+        type:
+          type: string
+          description: Тип источника метаданных.
+          enum:
+          - DATABASE
+          - OBJECT_STORAGE
+          - FILE_SYSTEM
+          - API
+          - OTHER
+        externalRef:
+          type: string
+          description: Непрозрачная ссылка; приложение не подключается по ней к источнику.
+          nullable: true
+          maxLength: 255
+        ownerUserId:
+          type: string
+          description: Непрозрачная ссылка на Auth, без межбазового FK.
+          format: uuid
+          nullable: true
+        department:
+          type: string
+          description: Подразделение.
+          nullable: true
+          maxLength: 150
+      required:
+      - name
+      - type
+      additionalProperties: false
+    DataSourcePatchRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          description: Название, trim; непустое.
+          maxLength: 150
+          pattern: \S
+          nullable: true
+        type:
+          type: string
+          description: Тип источника метаданных.
+          enum:
+          - DATABASE
+          - OBJECT_STORAGE
+          - FILE_SYSTEM
+          - API
+          - OTHER
+          nullable: true
+        externalRef:
+          type: string
+          description: Непрозрачная ссылка; приложение не подключается по ней к источнику.
+          nullable: true
+          maxLength: 255
+        ownerUserId:
+          type: string
+          description: Непрозрачная ссылка на Auth, без межбазового FK.
+          format: uuid
+          nullable: true
+        department:
+          type: string
+          description: Подразделение.
+          nullable: true
+          maxLength: 150
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - UNAVAILABLE
+          nullable: true
+      description: 'Частичное изменение: null и отсутствующее поле не меняют значение; {} — без изменений. Optional
+        строки из пробелов очищаются в null; metadata:{} очищает содержимое. Необязательные числа/UUID/даты нельзя
+        очистить null. Неизвестные/immutable поля отклоняются 400.'
+      additionalProperties: false
+    DataSourceResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: Название, trim; непустое.
+          maxLength: 150
+          pattern: \S
+        type:
+          type: string
+          description: Тип источника метаданных.
+          enum:
+          - DATABASE
+          - OBJECT_STORAGE
+          - FILE_SYSTEM
+          - API
+          - OTHER
+        externalRef:
+          type: string
+          description: Непрозрачная ссылка; приложение не подключается по ней к источнику.
+          nullable: true
+          maxLength: 255
+        ownerUserId:
+          type: string
+          description: Непрозрачная ссылка на Auth, без межбазового FK.
+          format: uuid
+          nullable: true
+        department:
+          type: string
+          description: Подразделение.
+          nullable: true
+          maxLength: 150
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - UNAVAILABLE
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - name
+      - type
+      - externalRef
+      - ownerUserId
+      - department
+      - status
+      - createdAt
+      - updatedAt
+    DataObjectCreateRequest:
+      type: object
+      properties:
+        sourceId:
+          type: string
+          description: UUID ACTIVE источника. Неизменяем после создания.
+          format: uuid
+        externalObjectId:
+          type: string
+          description: Внешняя идентичность; уникальна внутри источника среди всех статусов. Неизменяема.
+          maxLength: 255
+          pattern: \S
+        name:
+          type: string
+          description: Название, trim; непустое.
+          maxLength: 255
+          pattern: \S
+        dataType:
+          type: string
+          description: Тип данных объекта, например CSV, TABLE или JSON.
+          maxLength: 64
+          pattern: \S
+        category:
+          type: string
+          description: Категория.
+          nullable: true
+          maxLength: 100
+        ownerRef:
+          type: string
+          description: Непрозрачный идентификатор владельца.
+          nullable: true
+          maxLength: 255
+        sizeBytes:
+          type: integer
+          format: int64
+          description: Объём в байтах; null означает неизвестно.
+          nullable: true
+          minimum: 0
+        recordCount:
+          type: integer
+          format: int64
+          description: Число записей; null означает неизвестно.
+          nullable: true
+          minimum: 0
+        createdAtSource:
+          type: string
+          description: Время создания во внешнем источнике; не позже modifiedAtSource, если обе даты известны.
+          format: date-time
+          nullable: true
+        modifiedAtSource:
+          type: string
+          description: Время изменения во внешнем источнике.
+          format: date-time
+          nullable: true
+        lastAccessedAt:
+          type: string
+          description: Время последнего доступа, если известно.
+          format: date-time
+          nullable: true
+        retentionUntil:
+          type: string
+          description: Срок хранения, только метаданные; внешнее удаление не выполняется.
+          format: date-time
+          nullable: true
+        checksumSha256:
+          type: string
+          description: SHA-256 из 64 hex символов, сохраняется lowercase.
+          nullable: true
+          minLength: 64
+          maxLength: 64
+          pattern: ^[a-fA-F0-9]{64}$
+        parentObjectId:
+          type: string
+          description: ACTIVE родитель того же источника; связь задаётся только при создании.
+          format: uuid
+          nullable: true
+        versionNo:
+          type: integer
+          format: int32
+          description: Номер версии, если известен.
+          nullable: true
+          minimum: 1
+        isDerived:
+          type: boolean
+          description: Признак производных данных; не требует наличия parentObjectId.
+          nullable: true
+          default: false
+        metadata:
+          type: object
+          description: Дополнительные метаданные; только JSON object.
+          nullable: true
+          additionalProperties: true
+      required:
+      - sourceId
+      - externalObjectId
+      - name
+      - dataType
+      additionalProperties: false
+    DataObjectPatchRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          description: Название, trim; непустое.
+          maxLength: 255
+          pattern: \S
+          nullable: true
+        dataType:
+          type: string
+          description: Тип данных объекта, например CSV, TABLE или JSON.
+          maxLength: 64
+          pattern: \S
+          nullable: true
+        category:
+          type: string
+          description: Категория.
+          nullable: true
+          maxLength: 100
+        ownerRef:
+          type: string
+          description: Непрозрачный идентификатор владельца.
+          nullable: true
+          maxLength: 255
+        sizeBytes:
+          type: integer
+          format: int64
+          description: Объём в байтах; null означает неизвестно.
+          nullable: true
+          minimum: 0
+        recordCount:
+          type: integer
+          format: int64
+          description: Число записей; null означает неизвестно.
+          nullable: true
+          minimum: 0
+        createdAtSource:
+          type: string
+          description: Время создания во внешнем источнике; не позже modifiedAtSource, если обе даты известны.
+          format: date-time
+          nullable: true
+        modifiedAtSource:
+          type: string
+          description: Время изменения во внешнем источнике.
+          format: date-time
+          nullable: true
+        lastAccessedAt:
+          type: string
+          description: Время последнего доступа, если известно.
+          format: date-time
+          nullable: true
+        retentionUntil:
+          type: string
+          description: Срок хранения, только метаданные; внешнее удаление не выполняется.
+          format: date-time
+          nullable: true
+        checksumSha256:
+          type: string
+          description: SHA-256 из 64 hex символов, сохраняется lowercase.
+          nullable: true
+          minLength: 64
+          maxLength: 64
+          pattern: ^[a-fA-F0-9]{64}$
+        versionNo:
+          type: integer
+          format: int32
+          description: Номер версии, если известен.
+          nullable: true
+          minimum: 1
+        isDerived:
+          type: boolean
+          description: Признак производных данных; не требует наличия parentObjectId.
+          nullable: true
+        metadata:
+          type: object
+          description: Дополнительные метаданные; только JSON object.
+          nullable: true
+          additionalProperties: true
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - ARCHIVED
+          nullable: true
+      description: 'Частичное изменение: null и отсутствующее поле не меняют значение; {} — без изменений. Optional
+        строки из пробелов очищаются в null; metadata:{} очищает содержимое. Необязательные числа/UUID/даты нельзя
+        очистить null. Неизвестные/immutable поля отклоняются 400. sourceId/externalObjectId/parentObjectId неизменяемы.'
+      additionalProperties: false
+    DataObjectResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        sourceId:
+          type: string
+          description: UUID ACTIVE источника. Неизменяем после создания.
+          format: uuid
+        externalObjectId:
+          type: string
+          description: Внешняя идентичность; уникальна внутри источника среди всех статусов. Неизменяема.
+          maxLength: 255
+          pattern: \S
+        name:
+          type: string
+          description: Название, trim; непустое.
+          maxLength: 255
+          pattern: \S
+        dataType:
+          type: string
+          description: Тип данных объекта, например CSV, TABLE или JSON.
+          maxLength: 64
+          pattern: \S
+        category:
+          type: string
+          description: Категория.
+          nullable: true
+          maxLength: 100
+        ownerRef:
+          type: string
+          description: Непрозрачный идентификатор владельца.
+          nullable: true
+          maxLength: 255
+        sizeBytes:
+          type: integer
+          format: int64
+          description: Объём в байтах; null означает неизвестно.
+          nullable: true
+          minimum: 0
+        recordCount:
+          type: integer
+          format: int64
+          description: Число записей; null означает неизвестно.
+          nullable: true
+          minimum: 0
+        createdAtSource:
+          type: string
+          description: Время создания во внешнем источнике; не позже modifiedAtSource, если обе даты известны.
+          format: date-time
+          nullable: true
+        modifiedAtSource:
+          type: string
+          description: Время изменения во внешнем источнике.
+          format: date-time
+          nullable: true
+        lastAccessedAt:
+          type: string
+          description: Время последнего доступа, если известно.
+          format: date-time
+          nullable: true
+        retentionUntil:
+          type: string
+          description: Срок хранения, только метаданные; внешнее удаление не выполняется.
+          format: date-time
+          nullable: true
+        checksumSha256:
+          type: string
+          description: SHA-256 из 64 hex символов, сохраняется lowercase.
+          nullable: true
+          minLength: 64
+          maxLength: 64
+          pattern: ^[a-fA-F0-9]{64}$
+        parentObjectId:
+          type: string
+          description: ACTIVE родитель того же источника; связь задаётся только при создании.
+          format: uuid
+          nullable: true
+        versionNo:
+          type: integer
+          format: int32
+          description: Номер версии, если известен.
+          nullable: true
+          minimum: 1
+        isDerived:
+          type: boolean
+        metadata:
+          type: object
+          description: Дополнительные метаданные; только JSON object.
+          nullable: true
+          additionalProperties: true
+        discoveredAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - INACTIVE
+          - ARCHIVED
+      required:
+      - id
+      - sourceId
+      - externalObjectId
+      - name
+      - dataType
+      - category
+      - ownerRef
+      - sizeBytes
+      - recordCount
+      - createdAtSource
+      - modifiedAtSource
+      - lastAccessedAt
+      - retentionUntil
+      - checksumSha256
+      - parentObjectId
+      - versionNo
+      - isDerived
+      - metadata
+      - discoveredAt
+      - updatedAt
+      - status
+    DataSourcePage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DataSourceResponse'
+        page:
+          type: integer
+          format: int32
+          minimum: 0
+        size:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+        totalPages:
+          type: integer
+          format: int32
+          minimum: 0
+      required:
+      - items
+      - page
+      - size
+      - totalElements
+      - totalPages
+    DataObjectPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DataObjectResponse'
+        page:
+          type: integer
+          format: int32
+          minimum: 0
+        size:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100
+        totalElements:
+          type: integer
+          format: int64
+          minimum: 0
+        totalPages:
+          type: integer
+          format: int32
+          minimum: 0
+      required:
+      - items
+      - page
+      - size
+      - totalElements
+      - totalPages
+    EcologyProblem:
+      type: object
+      properties:
+        type:
+          type: string
+          example: about:blank
+        title:
+          type: string
+        status:
+          type: integer
+          format: int32
+        code:
+          type: string
+          enum:
+          - VALIDATION_ERROR
+          - AUTHENTICATION_ERROR
+          - AUTHORIZATION_ERROR
+          - NOT_FOUND
+          - RESOURCE_CONFLICT
+          - BUSINESS_RULE_VIOLATION
+          - INTERNAL_ERROR
+        message:
+          type: string
+        traceId:
+          type: string
+          description: X-Request-Id или серверный UUID.
+        timestamp:
+          type: string
+          format: date-time
+        details:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+              message:
+                type: string
+            required:
+            - field
+            - message
+      required:
+      - type
+      - title
+      - status
+      - code
+      - message
+      - traceId
+      - timestamp
+      - details

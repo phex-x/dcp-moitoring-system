@@ -1,0 +1,12 @@
+databaseChangeLog:
+  - changeSet:
+      id: 001-ecology-catalog
+      author: dcp
+      changes:
+        - sqlFile:
+            path: sql/migration/001-ecology-catalog.sql
+            relativeToChangelogFile: true
+      rollback:
+        - sqlFile:
+            path: sql/rollback/001-ecology-catalog.sql
+            relativeToChangelogFile: true

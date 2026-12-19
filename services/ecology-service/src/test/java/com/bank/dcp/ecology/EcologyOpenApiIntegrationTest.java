@@ -2,69 +2,80 @@ package com.bank.dcp.ecology;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
+import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import java.util.HashSet;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.context.ApplicationContext;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class EcologyOpenApiIntegrationTest {
-    @LocalServerPort int port;
-    @Autowired ObjectMapper json;
-    @Autowired ApplicationContext context;
-    private final HttpClient http = HttpClient.newHttpClient();
+class EcologyOpenApiIntegrationTest extends AbstractEcologyIntegrationTest {
+    @Autowired @Qualifier("requestMappingHandlerMapping") RequestMappingHandlerMapping mappings;
 
     @Test
-    void startsWithoutDatabaseAndDocumentsOnlyImplementedApi() throws Exception {
-        assertThat(context.containsBean("dataSource")).isFalse();
-        var response = get("/v3/api-docs");
-        assertThat(response.statusCode()).isEqualTo(200);
-        JsonNode document = json.readTree(response.body());
+    void manualDocumentCoversExactlyTheImplementedCatalogAndHasResolvedReferences() throws Exception {
+        var response = mvc.perform(get("/v3/api-docs")).andExpect(status().isOk()).andReturn();
+        JsonNode document = json.readTree(response.getResponse().getContentAsByteArray());
         assertThat(document.at("/info/title").asText()).isEqualTo("DCP Ecology API");
-        assertThat(document.at("/info/description").asText()).contains("Бизнес API пока не реализован");
-        assertThat(document.get("paths").size()).isZero();
-        var yaml = get("/v3/api-docs.yaml");
-        assertThat(yaml.statusCode()).isEqualTo(200);
-        assertThat(yaml.body()).contains("openapi:", "DCP Ecology API");
-        var redirect = get("/swagger-ui.html");
-        assertThat(redirect.statusCode()).isBetween(300, 399);
-        var ui = get(redirect.headers().firstValue("Location").orElseThrow());
-        assertThat(ui.statusCode()).isEqualTo(200);
-        assertThat(ui.body()).contains("Swagger UI");
-        assertThat(get("/swagger-ui/swagger-ui-bundle.js").statusCode()).isEqualTo(200);
-        assertThat(get("/swagger-ui/swagger-initializer.js").body()).doesNotContain("petstore");
+        assertThat(document.at("/components/securitySchemes/bearerAuth/scheme").asText()).isEqualTo("bearer");
+        Set<String> operations = new HashSet<>();
+        Set<String> ids = new HashSet<>();
+        document.path("paths").properties().forEach(path -> path.getValue().properties().forEach(method -> {
+            operations.add(method.getKey().toUpperCase() + " " + path.getKey());
+            assertThat(ids.add(method.getValue().path("operationId").asText())).isTrue();
+            assertThat(method.getValue().path("summary").asText()).isNotBlank();
+        }));
+        Set<String> actual = new HashSet<>();
+        mappings.getHandlerMethods().forEach((mapping, handler) -> mapping.getPatternValues().stream()
+                .filter(path -> path.startsWith("/api/v1/ecology/"))
+                .forEach(path -> mapping.getMethodsCondition().getMethods()
+                        .forEach(method -> actual.add(method.name() + " " + path))));
+        assertThat(operations).hasSize(10).isEqualTo(actual);
+        assertThat(ids).doesNotContain("");
+        validateReferences(document, document);
+        mvc.perform(get("/api/v1/ecology/sources")).andExpect(status().isUnauthorized());
     }
 
     @Test
     void servesTheManualContractAndConnectsUiToItsLocalConfig() throws Exception {
-        var yamlMapper = new ObjectMapper(new com.fasterxml.jackson.dataformat.yaml.YAMLFactory());
+        var yamlMapper = new ObjectMapper(new YAMLFactory());
         JsonNode manual;
-        try (var input = new org.springframework.core.io.ClassPathResource("openapi/ecology-service.yaml").getInputStream()) {
+        try (var input = new ClassPathResource("openapi/ecology-service.yaml").getInputStream()) {
             manual = yamlMapper.readTree(input);
         }
-        var mapper = new ObjectMapper();
-        assertThat(mapper.readTree(get("/v3/api-docs").body())).isEqualTo(manual);
-        assertThat(yamlMapper.readTree(get("/v3/api-docs.yaml").body())).isEqualTo(manual);
+        assertThat(json.readTree(mvc.perform(get("/v3/api-docs")).andReturn().getResponse().getContentAsByteArray()))
+                .isEqualTo(manual);
+        assertThat(yamlMapper.readTree(mvc.perform(get("/v3/api-docs.yaml")).andReturn().getResponse().getContentAsByteArray()))
+                .isEqualTo(manual);
         assertThat(manual.path("openapi").asText()).isEqualTo("3.0.3");
-        var html = get("/swagger-ui/index.html").body();
+        mvc.perform(get("/swagger-ui.html")).andExpect(status().isFound())
+                .andExpect(redirectedUrl("/swagger-ui/index.html"));
+        var html = mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
         assertThat(html).contains("/swagger-ui/swagger-initializer.js", "/swagger-ui/swagger-ui-bundle.js")
                 .doesNotContain("https://", "http://");
-        assertThat(get("/swagger-ui/swagger-initializer.js").body())
+        for (String asset : Set.of("swagger-ui.css", "swagger-ui-bundle.js", "swagger-ui-standalone-preset.js")) {
+            mvc.perform(get("/swagger-ui/" + asset)).andExpect(status().isOk());
+        }
+        assertThat(mvc.perform(get("/swagger-ui/swagger-initializer.js")).andReturn().getResponse().getContentAsString())
                 .contains("configUrl: \"/v3/api-docs/swagger-config\"", "queryConfigEnabled: false")
                 .doesNotContain("petstore");
-        var config = mapper.readTree(get("/v3/api-docs/swagger-config").body());
-        assertThat(config.get("validatorUrl").isNull()).isTrue();
-        assertThat(config.path("operationsSorter").asText()).isEqualTo("alpha");
+        mvc.perform(get("/v3/api-docs/swagger-config")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.url").value("/v3/api-docs"))
+                .andExpect(jsonPath("$.validatorUrl").isEmpty());
     }
 
-    private HttpResponse<String> get(String path) throws Exception {
-        return http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port).resolve(path))
-                .GET().build(), HttpResponse.BodyHandlers.ofString());
+    private static void validateReferences(JsonNode node, JsonNode root) {
+        if (node.isObject() && node.has("$ref")) {
+            String ref = node.path("$ref").asText();
+            assertThat(ref).startsWith("#/");
+            assertThat(root.at(ref.substring(1)).isMissingNode()).as(ref).isFalse();
+        }
+        if (node.isContainerNode()) node.forEach(child -> validateReferences(child, root));
     }
 }
