@@ -26,20 +26,20 @@ class AnalysisMigrationAcceptanceTest {
         jdbc.update("insert into data_sources(id,name,type,status,created_at,updated_at) values (?,'retained source','OTHER','ACTIVE',now(),now())",source);
         jdbc.update("insert into data_objects(id,source_id,external_object_id,name,data_type,size_bytes,discovered_at,updated_at,status) values (?,?,'retained','retained object','CSV',42,now(),now(),'ACTIVE')",object,source);
         try(var lb=migrations()){lb.update(new Contexts(),new LabelExpression());}
-        assertThat(jdbc.queryForObject("select count(*) from databasechangelog",Long.class)).isEqualTo(3);
+        assertThat(jdbc.queryForObject("select count(*) from databasechangelog",Long.class)).isEqualTo(6);
         UUID run=UUID.randomUUID(),metric=UUID.randomUUID();
         jdbc.update("insert into analysis_runs(id,source_id,created_at,document) values (?,?,now(),'{}')",run,source);
         jdbc.update("insert into ecology_metric_snapshots(id,analysis_run_id,source_id,created_at,document) values (?,?,?,now(),'{}')",metric,run,source);
         jdbc.update("insert into ecology_indexes(id,snapshot_id,document) values (?,?,'{}')",UUID.randomUUID(),metric);
         jdbc.update("insert into recommendations(id,snapshot_id,object_id,status,created_at,document) values (?,?,?,'OPEN',now(),'{}')",UUID.randomUUID(),metric,object);
-        try(var lb=migrations()){lb.rollback(2,new Contexts(),new LabelExpression());}
+        try(var lb=migrations()){lb.rollback(5,new Contexts(),new LabelExpression());}
         for(String table:new String[]{"analysis_runs","quality_profiles","ecology_metric_snapshots","ecology_indexes","recommendations","storage_cost_profiles","energy_factors"})
             assertThat(jdbc.queryForObject("select to_regclass(?) is null",Boolean.class,table)).as(table).isTrue();
         assertThat(jdbc.queryForObject("select name from data_sources where id=?",String.class,source)).isEqualTo("retained source");
         assertThat(jdbc.queryForObject("select size_bytes from data_objects where id=?",Long.class,object)).isEqualTo(42);
         assertThat(jdbc.queryForObject("select count(*) from databasechangelog",Long.class)).isEqualTo(1);
         try(var lb=migrations()){lb.update(new Contexts(),new LabelExpression());}
-        assertThat(jdbc.queryForObject("select count(*) from databasechangelog",Long.class)).isEqualTo(3);
+        assertThat(jdbc.queryForObject("select count(*) from databasechangelog",Long.class)).isEqualTo(6);
         assertThat(jdbc.queryForObject("select count(*) from analysis_runs",Long.class)).isZero();
         assertThat(jdbc.queryForObject("select count(*) from data_objects where id=?",Long.class,object)).isEqualTo(1);
     }
