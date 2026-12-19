@@ -21,7 +21,7 @@ public class AnalysisService {
     private final ObjectMapper json;
     private static final Set<String> FIELDS=Set.of("name","dataType","category","ownerRef","sizeBytes","recordCount","createdAtSource","modifiedAtSource","lastAccessedAt","retentionUntil","checksumSha256");
     public AnalysisService(JdbcTemplate jdbc,ObjectMapper json) { this.jdbc=jdbc; this.json=json; }
-    private JsonNode parse(String text) { try { return json.readTree(text); } catch(Exception e) { throw new IllegalStateException("Некорректный сохранённый документ",e); } }
+    private JsonNode parse(String text) { try { return json.reader().with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).readTree(text); } catch(Exception e) { throw new IllegalStateException("Некорректный сохранённый документ",e); } }
     private static InvalidRequestException invalid() { return new InvalidRequestException("Некорректные параметры анализа"); }
     private static void page(int page,int size) { if(page<0||size<1||size>100) throw invalid(); }
     private ObjectNode node() { return json.createObjectNode(); }
@@ -64,7 +64,7 @@ public class AnalysisService {
     public PageResponse<JsonNode> history(UUID sourceId,int page,int size) {
         page(page,size); String where=" where source_id is not distinct from ?::uuid";
         long total=jdbc.queryForObject("select count(*) from analysis_runs"+where,Long.class,sourceId);
-        List<JsonNode> items=jdbc.query("select id,source_id,created_at,document::text from analysis_runs"+where+" order by created_at desc,id desc limit ? offset ?",(rs,i)->summary(new AnalysisSnapshot(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),rs.getTimestamp(3).toInstant(),parse(rs.getString(4)))),sourceId,size,(long)page*size);
+        List<JsonNode> items=jdbc.query("select id,source_id,created_at,document::text from analysis_runs"+where+" order by created_at desc,id asc limit ? offset ?",(rs,i)->summary(new AnalysisSnapshot(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),rs.getTimestamp(3).toInstant(),parse(rs.getString(4)))),sourceId,size,(long)page*size);
         return new PageResponse<>(items,page,size,total,(int)((total+size-1)/size));
     }
     public PageResponse<JsonNode> results(UUID runId,String kind,int page,int size,String sort) {
@@ -83,6 +83,7 @@ public class AnalysisService {
     }
     @Transactional(isolation=Isolation.REPEATABLE_READ)
     public AnalysisSnapshot run(AnalysisRequest request) {
+        Instant now=Instant.now();
         if(request==null)throw invalid(); int days=request.staleDays()==null?90:request.staleDays(); if(days<1||days>3650)throw invalid();
         if(request.sourceId()!=null) {
             List<String> statuses=jdbc.query("select status from data_sources where id=?",(rs,i)->rs.getString(1),request.sourceId());
@@ -91,12 +92,15 @@ public class AnalysisService {
         }
         JsonNode profile=null;
         if(request.qualityProfileId()!=null) {
-            List<JsonNode> profiles=jdbc.query("select document::text from quality_profiles where id=? and active=true",(rs,i)->parse(rs.getString(1)),request.qualityProfileId());
+            List<JsonNode> profiles=jdbc.query("select active,document::text from quality_profiles where id=?",(rs,i)->{
+                if(!rs.getBoolean(1))throw new BusinessRuleViolationException("Для анализа требуется активный профиль качества");
+                return parse(rs.getString(2));
+            },request.qualityProfileId());
             if(profiles.isEmpty())throw new ResourceNotFoundException("Профиль качества не найден"); profile=profiles.get(0);
         }
         List<JsonNode> objects=jdbc.query("select jsonb_build_object('id',o.id,'parentObjectId',o.parent_object_id,'versionNo',o.version_no,'name',o.name,'dataType',o.data_type,'category',o.category,'ownerRef',o.owner_ref,'sizeBytes',o.size_bytes,'recordCount',o.record_count,'createdAtSource',o.created_at_source,'modifiedAtSource',o.modified_at_source,'lastAccessedAt',o.last_accessed_at,'retentionUntil',o.retention_until,'checksumSha256',o.checksum_sha256,'metadata',o.metadata)::text from data_objects o join data_sources s on s.id=o.source_id where o.status='ACTIVE' and s.status='ACTIVE' and (?::uuid is null or o.source_id=?::uuid) order by o.id::text limit 5001",(rs,i)->parse(rs.getString(1)),request.sourceId(),request.sourceId());
         if(objects.size()>5000)throw new BusinessRuleViolationException("Лимит анализа — 5000 объектов");
-        Instant now=Instant.now(); ObjectNode document=calculate(objects,profile,days,now);
+        ObjectNode document=calculate(objects,profile,days,now);
         UUID id=UUID.randomUUID(); jdbc.update("insert into analysis_runs(id,source_id,created_at,document) values(?,?,?,?::jsonb)",id,request.sourceId(),Timestamp.from(now),document.toString());
         return new AnalysisSnapshot(id,request.sourceId(),now,document);
     }
