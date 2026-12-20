@@ -36,7 +36,7 @@ import static org.assertj.core.api.Assertions.*;
 @Testcontainers
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 @SpringBootTest(classes=KafkaDeliveryIntegrationTest.App.class,webEnvironment=SpringBootTest.WebEnvironment.NONE,
-        properties={"spring.liquibase.enabled=false","spring.sql.init.mode=always",
+        properties={"spring.data.jpa.repositories.enabled=false","spring.liquibase.enabled=false","spring.sql.init.mode=always",
                 "spring.sql.init.schema-locations=classpath:db/changelog/sql/migration/006-events.sql",
                 "dcp.events.enabled=true","dcp.events.publish-delay-ms=3600000","dcp.events.send-timeout-ms=1000"})
 class KafkaDeliveryIntegrationTest {
