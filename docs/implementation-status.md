@@ -2,6 +2,8 @@
 
 Обновлено 20 декабря 2026 года по текущей реализации Auth, Monitoring, ручного OpenAPI, каталога и анализа Ecology. Наличие кода не означает готовность всего MVP из ТЗ.
 
+Полный повторный аудит ТЗ, кода и критериев MVP: [отчёт от 19.12.2026](reviews/project-audit-2026-12-19.md). Анализ Ecology уже слит в `main` через PR #14.
+
 ## Реализовано
 
 | Область | Фактический результат |
@@ -36,8 +38,13 @@
 | --- | --- |
 | React | Клиент ещё не создан: login, infrastructure, measurements/charts, catalog/analysis/retention/audit/admin |
 | Демонстрационный стенд | Повторяемый seed, запуск приложений с инфраструктурой, резервное копирование/восстановление с checksum, демонстрация сквозного сценария |
+| 1. Kafka | Outbox в одной транзакции с measurement, publisher/retry, envelope/versioning/topics, идемпотентный consumer и DLT. Сейчас есть только таблица/model/repository outbox; события не публикуются |
+| 2. Инвентаризация Ecology | Автоматическое извлечение и нормализация метаданных, jobs/API, upsert каталога, статистика scan; ручной CRUD не заменяет inventory |
+| 3. Retention и аудит | Policies/candidates, согласование, выполнение и before/after audit на основе каталога и identity |
+| 4. React | Клиент ещё не создан: login, infrastructure, measurements/charts, catalog/analysis/retention/audit/admin |
+| 5. Демонстрационный стенд | Повторяемый seed, запуск приложений с инфраструктурой, резервное копирование/восстановление с checksum, демонстрация сквозного сценария |
 
-Дополнительно остаются Redis cache, аудит Monitoring, сквозной формат ошибок/корреляция, Prometheus registry/Grafana, CI и нагрузочные проверки. CI выполняется отдельной задачей девопса; реальные inventory connectors также остаются отдельным этапом. Настройки расписания, гарантия replay и ограничения агрегатов описаны в [инструкции Monitoring](runbooks/monitoring-completion.md). Actuator exposure `prometheus` в YAML сам по себе не создаёт рабочий Prometheus endpoint без registry.
+Дополнительно остаются Redis cache, аудит Monitoring/Ecology, сквозной формат ошибок/корреляция, Prometheus registry/Grafana, расписания Ecology/backup, CI и нагрузочные/сквозные проверки. Из выявленных пробелов метрик: avgAgeDays/maxAgeDays рассчитываются внутри analysis document, но пока не выдаются API; отдельные compression/redundant-copy показатели отсутствуют. Качество реализовано на уровне метаданных, не содержимого записей. CI выполняется отдельной задачей девопса; реальные inventory connectors также остаются отдельным этапом. Настройки расписания, гарантия replay и ограничения агрегатов описаны в [инструкции Monitoring](runbooks/monitoring-completion.md). Actuator exposure `prometheus` в YAML сам по себе не создаёт рабочий Prometheus endpoint без registry.
 
 ## Расхождения, которые нельзя решать молча
 
