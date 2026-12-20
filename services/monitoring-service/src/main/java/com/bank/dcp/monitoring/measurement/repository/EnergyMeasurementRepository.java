@@ -41,7 +41,7 @@ public interface EnergyMeasurementRepository extends JpaRepository<EnergyMeasure
     @Query(value = """
             WITH server_buckets AS (
                 SELECT measurement.server_id,
-                       date_trunc(:interval, measurement.measured_at) AS bucket_timestamp,
+                       date_trunc(:interval, measurement.measured_at, 'UTC') AS bucket_timestamp,
                        AVG(measurement.power_w) AS average_power_w,
                        SUM(COALESCE(measurement.energy_interval_kwh, 0)) AS energy_kwh
                 FROM energy_measurements measurement
@@ -50,7 +50,7 @@ public interface EnergyMeasurementRepository extends JpaRepository<EnergyMeasure
                 WHERE rack.data_center_id = :dataCenterId
                   AND measurement.measured_at >= :from
                   AND measurement.measured_at <= :to
-                GROUP BY measurement.server_id, date_trunc(:interval, measurement.measured_at)
+                GROUP BY measurement.server_id, bucket_timestamp
             )
             SELECT bucket_timestamp AS "bucketTimestamp",
                    COALESCE(SUM(average_power_w), 0) AS "powerW",
