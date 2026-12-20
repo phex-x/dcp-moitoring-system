@@ -56,7 +56,7 @@ public class RetentionService {
         jdbc.update("insert into retention_policies(" + POLICY_COLUMNS + ") values(?,?,?,?,?,?,?,?,?,?,?,?)",
                 policy.id(), policy.sourceId(), policy.name(), policy.category(), policy.retentionDays(), policy.archiveDays(),
                 policy.deleteDays(), policy.approvalRequired(), policy.active(), policy.version(), ts(policy.createdAt()), ts(policy.updatedAt()));
-        JsonNode result = policyJson(policy);
+        JsonNode result = policyJson(policy(policy.id(), ""));
         audit.record(actorUserId, "POLICY_CREATED", "RETENTION_POLICY", policy.id(), null, result, ip, traceId);
         return result;
     }
@@ -84,7 +84,7 @@ public class RetentionService {
         jdbc.update("update retention_policies set name=?,category=?,retention_days=?,archive_after_days=?,delete_after_days=?,approval_required=?,active=?,version=?,updated_at=? where id=?",
                 changed.name(), changed.category(), changed.retentionDays(), changed.archiveDays(), changed.deleteDays(),
                 changed.approvalRequired(), changed.active(), changed.version(), ts(changed.updatedAt()), id);
-        JsonNode result = policyJson(changed);
+        JsonNode result = policyJson(policy(id, ""));
         audit.record(actorUserId, "POLICY_UPDATED", "RETENTION_POLICY", id, policyJson(before), result, ip, traceId);
         return result;
     }
