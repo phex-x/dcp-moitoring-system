@@ -81,7 +81,8 @@ public class EcologySecurityConfiguration {
             HttpSecurity http,
             JwtAuthenticationConverter jwtAuthenticationConverter,
             ObjectMapper objectMapper,
-            @Value("${docs.enabled:true}") boolean docsEnabled) throws Exception {
+            @Value("${docs.enabled:true}") boolean docsEnabled,
+            @Value("${dcp.prometheus.enabled:false}") boolean prometheusEnabled) throws Exception {
         AuthenticationEntryPoint authenticationEntryPoint = problemAuthenticationEntryPoint(objectMapper);
         AccessDeniedHandler accessDeniedHandler = problemAccessDeniedHandler(objectMapper);
 
@@ -89,6 +90,8 @@ public class EcologySecurityConfiguration {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/info").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/actuator/prometheus")
+                        .access((authentication, context) -> new org.springframework.security.authorization.AuthorizationDecision(prometheusEnabled))
                         .requestMatchers(HttpMethod.GET, "/swagger-ui.html", "/swagger-ui/**",
                                 "/v3/api-docs", "/v3/api-docs.yaml", "/v3/api-docs/swagger-config")
                         .access((authentication, context) -> new org.springframework.security.authorization.AuthorizationDecision(
@@ -149,13 +152,13 @@ public class EcologySecurityConfiguration {
     private AuthenticationEntryPoint problemAuthenticationEntryPoint(ObjectMapper objectMapper) {
         return (request, response, exception) -> writeProblem(objectMapper, response,
                 HttpServletResponse.SC_UNAUTHORIZED, "AUTHENTICATION_ERROR", "Authentication required",
-                request.getHeader("X-Request-Id"));
+                com.bank.dcp.ecology.common.RequestTraceFilter.traceId(request));
     }
 
     private AccessDeniedHandler problemAccessDeniedHandler(ObjectMapper objectMapper) {
         return (request, response, exception) -> {
             writeProblem(objectMapper, response, HttpServletResponse.SC_FORBIDDEN,
-                    "AUTHORIZATION_ERROR", "Access denied", request.getHeader("X-Request-Id"));
+                    "AUTHORIZATION_ERROR", "Access denied", com.bank.dcp.ecology.common.RequestTraceFilter.traceId(request));
         };
     }
 

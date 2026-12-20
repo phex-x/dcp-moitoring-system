@@ -14,6 +14,7 @@ import com.bank.dcp.monitoring.datacenter.mapper.RackMapper;
 import com.bank.dcp.monitoring.datacenter.repository.DataCenterRepository;
 import com.bank.dcp.monitoring.datacenter.repository.RackRepository;
 import lombok.RequiredArgsConstructor;
+import com.bank.dcp.monitoring.audit.MonitoringAuditService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -26,6 +27,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class RackService {
+    private final MonitoringAuditService audit;
     private final RackRepository repository;
     private final DataCenterRepository dataCenterRepository;
     private final RackMapper mapper;
@@ -53,12 +55,16 @@ public class RackService {
         Rack rack = mapper.toEntity(request, dataCenter);
         Rack savedRack = repository.saveAndFlush(rack);
 
-        return mapper.toResponse(savedRack);
+        var response = mapper.toResponse(savedRack);
+        audit.append("CREATE", "RACK", savedRack.getId(), null, response);
+        return response;
     }
 
     @Transactional
     public RackResponse patch(UUID id, RackPatchRequest request) {
-        Rack rack = getRackById(id);
+        Rack rack = repository.findForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException(Constants.ResourceNames.RACK, id));
+        var before = mapper.toResponse(rack);
         if (Objects.nonNull(request.status()) && !rack.getStatus().canTransitionTo(request.status())) {
             throw new BusinessRuleViolationException(Constants.Messages.INVALID_INFRASTRUCTURE_STATUS_TRANSITION);
         }
@@ -68,17 +74,22 @@ public class RackService {
         mapper.patch(request, dataCenter, rack);
 
         Rack savedRack = repository.saveAndFlush(rack);
-        return mapper.toResponse(savedRack);
+        var response = mapper.toResponse(savedRack);
+        audit.append("PATCH", "RACK", id, before, response);
+        return response;
     }
 
     @Transactional
     public void deactivate(UUID id) {
-        Rack rack = getRackById(id);
+        Rack rack = repository.findForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException(Constants.ResourceNames.RACK, id));
+        var before = mapper.toResponse(rack);
         if (!rack.getStatus().canTransitionTo(InfrastructureStatus.INACTIVE)) {
             throw new BusinessRuleViolationException(Constants.Messages.DECOMMISSIONED_INFRASTRUCTURE_DEACTIVATION);
         }
         mapper.deactivate(rack);
         repository.saveAndFlush(rack);
+        audit.append("DEACTIVATE", "RACK", id, before, mapper.toResponse(rack));
     }
 
     private Rack getRackById(UUID id) {

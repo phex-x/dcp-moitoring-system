@@ -11,9 +11,7 @@ public record EcologyCommandContext(UUID actorUserId, String ip, String traceId)
         UUID actor;
         try { actor = UUID.fromString(jwt.getSubject()); }
         catch (RuntimeException exception) { throw new InvalidRequestException("Некорректный идентификатор пользователя"); }
-        String trace = request.getHeader("X-Request-Id");
-        if (trace == null || !trace.matches("[A-Za-z0-9._:-]{1,128}")) trace = UUID.randomUUID().toString();
-        request.setAttribute("dcp.requestId", trace);
+        String trace = RequestTraceFilter.traceId(request);
         return new EcologyCommandContext(actor, request.getRemoteAddr(), trace);
     }
 }

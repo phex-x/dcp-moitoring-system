@@ -13,6 +13,7 @@ import java.util.UUID;
 
 public interface EnergyMeasurementRepository extends JpaRepository<EnergyMeasurement, UUID>, JpaSpecificationExecutor<EnergyMeasurement> {
     Optional<EnergyMeasurement> getEnergyMeasurementById(UUID id);
+    List<EnergyMeasurement> findBySourceIdAndServerIdAndMeasuredAt(UUID sourceId, UUID serverId, Instant measuredAt);
 
     @Query(value = """
             WITH server_energy AS (
@@ -64,6 +65,30 @@ public interface EnergyMeasurementRepository extends JpaRepository<EnergyMeasure
             @Param("to") Instant to,
             @Param("interval") String interval
     );
+
+    @Query(value = """
+            SELECT server.id AS "serverId", server.hostname AS "serverName",
+                   SUM(COALESCE(measurement.energy_interval_kwh, 0)) AS "energyKwh",
+                   AVG(measurement.power_w) AS "avgPowerW", COUNT(*) AS "measurementCount"
+            FROM energy_measurements measurement
+            JOIN servers server ON server.id = measurement.server_id
+            JOIN racks rack ON rack.id = server.rack_id
+            WHERE rack.data_center_id = :dataCenterId
+              AND measurement.measured_at >= :from AND measurement.measured_at <= :to
+            GROUP BY server.id, server.hostname
+            ORDER BY SUM(COALESCE(measurement.energy_interval_kwh, 0)) DESC NULLS LAST, server.id ASC
+            LIMIT :limit
+            """, nativeQuery = true)
+    List<TopServerProjection> getTopServers(@Param("dataCenterId") UUID dataCenterId, @Param("from") Instant from,
+                                              @Param("to") Instant to, @Param("limit") int limit);
+
+    interface TopServerProjection {
+        UUID getServerId();
+        String getServerName();
+        BigDecimal getEnergyKwh();
+        BigDecimal getAvgPowerW();
+        long getMeasurementCount();
+    }
 
     interface DashboardAggregateProjection {
         BigDecimal getAveragePowerW();

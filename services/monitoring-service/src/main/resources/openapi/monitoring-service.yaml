@@ -1983,8 +1983,132 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/MonitoringProblem'
+  /api/v1/dashboard/data-centers/{dataCenterId}/top-servers:
+    get:
+      operationId: getDashboardTopServers
+      summary: Серверы ЦОД с наибольшим потреблением
+      description: 'Роли: ADMIN, STORAGE_ADMIN, AUDITOR. Период до 366 суток.'
+      parameters:
+      - name: dataCenterId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: from
+        in: query
+        required: true
+        schema: {type: string, format: date-time}
+      - name: to
+        in: query
+        required: true
+        schema: {type: string, format: date-time}
+      - name: limit
+        in: query
+        schema: {type: integer, minimum: 1, maximum: 100, default: 10}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/TopServerResponse'}
+        '400':
+          description: Некорректный диапазон или limit
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/MonitoringProblem'}
+        '401':
+          description: Требуется JWT
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/MonitoringSecurityProblem'}
+        '403':
+          description: Недостаточно прав
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/MonitoringSecurityProblem'}
+        '404':
+          description: ЦОД не найден
+  /api/v1/monitoring/audit/events:
+    get:
+      operationId: getMonitoringAuditEvents
+      summary: Журнал изменений инфраструктуры
+      description: 'Роли: ADMIN, AUDITOR.'
+      parameters:
+      - name: actorUserId
+        in: query
+        schema: {type: string, format: uuid}
+      - name: action
+        in: query
+        schema: {type: string}
+      - name: resourceType
+        in: query
+        schema: {type: string}
+      - name: resourceId
+        in: query
+        schema: {type: string, format: uuid}
+      - name: from
+        in: query
+        schema: {type: string, format: date-time}
+      - name: to
+        in: query
+        schema: {type: string, format: date-time}
+      - name: page
+        in: query
+        schema: {type: integer, minimum: 0, default: 0}
+      - name: size
+        in: query
+        schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MonitoringAuditPage'}
+        '400':
+          description: Некорректные параметры
+        '401':
+          description: Требуется JWT
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/MonitoringSecurityProblem'}
+        '403':
+          description: Недостаточно прав
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/MonitoringSecurityProblem'}
 components:
   schemas:
+    TopServerResponse:
+      type: object
+      properties:
+        serverId: {type: string, format: uuid}
+        serverName: {type: string}
+        energyKwh: {type: number}
+        avgPowerW: {type: number}
+        measurementCount: {type: integer, format: int64}
+    MonitoringAuditPage:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            type: object
+            properties:
+              id: {type: string, format: uuid}
+              actorUserId: {type: string, format: uuid}
+              action: {type: string}
+              resourceType: {type: string}
+              resourceId: {type: string, format: uuid, nullable: true}
+              beforeState: {type: object, nullable: true, additionalProperties: true}
+              afterState: {type: object, nullable: true, additionalProperties: true}
+              ip: {type: string, nullable: true}
+              traceId: {type: string}
+              occurredAt: {type: string, format: date-time}
+        page: {type: integer}
+        size: {type: integer}
+        totalElements: {type: integer, format: int64}
+        totalPages: {type: integer, format: int64}
     MonitoringProblem:
       type: object
       properties: &id001

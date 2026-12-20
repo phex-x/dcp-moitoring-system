@@ -35,11 +35,11 @@ class MonitoringMigrationAcceptanceTest {
         try (var migrations = migrations()) {
             migrations.update(new Contexts(), new LabelExpression());
         }
-        assertThat(jdbc.queryForObject("select count(*) from databasechangelog", Long.class)).isEqualTo(4);
+        assertThat(jdbc.queryForObject("select count(*) from databasechangelog", Long.class)).isEqualTo(5);
         assertThat(jdbc.queryForObject("select last_attempt_at is null from measurement_sources", Boolean.class)).isTrue();
         jdbc.update("insert into measurement_import_keys(subject,operation,idempotency_key,request_hash,response_json,created_at) values ('subject','SINGLE','key',?, '{}', now())", "a".repeat(64));
         try (var migrations = migrations()) {
-            migrations.rollback(3, new Contexts(), new LabelExpression());
+            migrations.rollback(4, new Contexts(), new LabelExpression());
         }
         assertThat(jdbc.queryForObject("select count(*) from energy_measurements", Long.class)).isEqualTo(1);
         assertThat(jdbc.queryForObject("select count(*) from databasechangelog", Long.class)).isEqualTo(1);
@@ -48,7 +48,7 @@ class MonitoringMigrationAcceptanceTest {
         try (var migrations = migrations()) {
             migrations.update(new Contexts(), new LabelExpression());
         }
-        assertThat(jdbc.queryForObject("select count(*) from databasechangelog", Long.class)).isEqualTo(4);
+        assertThat(jdbc.queryForObject("select count(*) from databasechangelog", Long.class)).isEqualTo(5);
         assertThat(jdbc.queryForObject("select count(*) from measurement_import_keys", Long.class)).isZero();
         assertThat(jdbc.queryForObject("select count(*) from energy_measurements", Long.class)).isEqualTo(1);
     }

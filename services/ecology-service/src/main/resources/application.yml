@@ -1,6 +1,12 @@
 server:
   port: ${SERVER_PORT:8083}
 spring:
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      connect-timeout: 500ms
+      timeout: 500ms
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     producer:
@@ -44,6 +50,9 @@ spring:
     resources:
       add-mappings: false
 management:
+  health:
+    redis:
+      enabled: false
   endpoints:
     web:
       exposure:
@@ -59,7 +68,21 @@ auth:
 docs:
   enabled: ${API_DOCS_ENABLED:true}
 
+logging:
+  pattern:
+    level: "%5p [traceId=%X{traceId}]"
+
 dcp:
+  cache:
+    enabled: ${DCP_CACHE_ENABLED:false}
+  prometheus:
+    enabled: ${DCP_PROMETHEUS_ENABLED:false}
+  ecology:
+    system-actor-id: ${DCP_ECOLOGY_SYSTEM_ACTOR_ID:00000000-0000-0000-0000-000000000001}
+    scheduling:
+      enabled: ${DCP_ECOLOGY_SCHEDULING_ENABLED:false}
+      fixed-delay-ms: ${DCP_ECOLOGY_SCHEDULING_FIXED_DELAY_MS:3600000}
+      volume-budget-bytes: ${DCP_ECOLOGY_SCHEDULING_VOLUME_BUDGET_BYTES:1000000000}
   events:
     enabled: ${DCP_EVENTS_ENABLED:false}
     batch-size: ${DCP_EVENTS_BATCH_SIZE:50}

@@ -1,6 +1,14 @@
 server:
   port: ${SERVER_PORT:8082}
 spring:
+  data:
+    redis:
+      repositories:
+        enabled: false
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      connect-timeout: 300ms
+      timeout: 500ms
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     producer:
@@ -26,6 +34,9 @@ spring:
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.yaml
 management:
+  health:
+    redis:
+      enabled: false
   endpoints:
     web:
       exposure:
@@ -57,3 +68,10 @@ dcp:
     max-attempts: ${DCP_EVENTS_MAX_ATTEMPTS:10}
     publish-delay-ms: ${DCP_EVENTS_PUBLISH_DELAY_MS:1000}
     send-timeout-ms: ${DCP_EVENTS_SEND_TIMEOUT_MS:5000}
+
+logging:
+  pattern:
+    level: "%5p [traceId=%X{traceId:-}]"
+dcp-backend:
+  prometheus-enabled: ${DCP_PROMETHEUS_ENABLED:false}
+  cache-enabled: ${DCP_CACHE_ENABLED:false}

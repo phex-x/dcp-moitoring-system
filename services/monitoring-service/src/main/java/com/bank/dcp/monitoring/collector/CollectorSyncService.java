@@ -71,13 +71,27 @@ public class CollectorSyncService {
                 try {
                     collected = collector.collect(source, request == null || request.samplesPerServer() == null
                             ? Constants.Validation.DEFAULT_SAMPLES_PER_SERVER : request.samplesPerServer());
+                    if (source.getType() != MeasurementSourceType.SIMULATOR) {
+                        job.setRecordsReceived((long) collected.size());
+                        var newRecords = new java.util.ArrayList<com.bank.dcp.monitoring.measurement.entity.EnergyMeasurement>();
+                        for (var measurement : collected) {
+                            var previous = measurements.findBySourceIdAndServerIdAndMeasuredAt(
+                                    id, measurement.getServer().getId(), measurement.getMeasuredAt());
+                            if (previous.isEmpty()) newRecords.add(measurement);
+                            else if (previous.stream().anyMatch(existing -> !ExternalTelemetryCollector.sameValues(existing, measurement)))
+                                throw new IllegalArgumentException("Conflicting telemetry replay");
+                        }
+                        collected = newRecords;
+                    }
                 } catch (RuntimeException exception) {
                     jobMapper.markFailed(job, Instant.now(), "Collector failed");
                     sourceMapper.recordSyncFailure(source, Instant.now(), "Collector failed");
                     return jobMapper.toResponse(jobs.saveAndFlush(job));
                 }
                 measurements.saveAllAndFlush(collected).forEach(eventOutbox::enqueue);
+                long received = job.getRecordsReceived();
                 jobMapper.markSucceeded(job, Instant.now(), collected.size());
+                if (source.getType() != MeasurementSourceType.SIMULATOR) job.setRecordsReceived(received);
                 sourceMapper.recordSyncSuccess(source, Instant.now());
                 return jobMapper.toResponse(jobs.saveAndFlush(job));
             });
@@ -105,8 +119,7 @@ public class CollectorSyncService {
     }
 
     static boolean due(MeasurementSource source, Instant now) {
-        return source.getType() == MeasurementSourceType.SIMULATOR
-                && (source.getStatus() == MeasurementSourceStatus.ACTIVE || source.getStatus() == MeasurementSourceStatus.UNAVAILABLE)
+        return (source.getStatus() == MeasurementSourceStatus.ACTIVE || source.getStatus() == MeasurementSourceStatus.UNAVAILABLE)
                 && (source.getLastAttemptAt() == null || !source.getLastAttemptAt()
                     .plusSeconds(source.getPollIntervalSec() == null ? 60 : source.getPollIntervalSec()).isAfter(now));
     }

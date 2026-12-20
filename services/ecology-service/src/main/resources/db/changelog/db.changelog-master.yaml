@@ -65,3 +65,14 @@ databaseChangeLog:
         - sqlFile:
             path: sql/rollback/006-events.sql
             relativeToChangelogFile: true
+  - changeSet:
+      id: 007-scheduler-runs
+      author: dcp
+      changes:
+        - sqlFile:
+            path: sql/migration/007-scheduler-runs.sql
+            relativeToChangelogFile: true
+      rollback:
+        - sqlFile:
+            path: sql/rollback/007-scheduler-runs.sql
+            relativeToChangelogFile: true

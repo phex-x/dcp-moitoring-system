@@ -106,6 +106,17 @@ class GatewayHttpSecurityTest {
     }
 
     @Test
+    void monitoringAuditAndTopServersUseExplicitRoleMatrix() {
+        for (String role : List.of("ADMIN", "STORAGE_ADMIN", "AUDITOR", "DATA_STEWARD", "USER")) {
+            client.get().uri("/api/v1/monitoring/audit/events").headers(h -> h.setBearerAuth(role))
+                    .exchange().expectStatus().isEqualTo(List.of("ADMIN", "AUDITOR").contains(role) ? 204 : 403);
+            client.get().uri("/api/v1/dashboard/data-centers/" + ID + "/top-servers").headers(h -> h.setBearerAuth(role))
+                    .exchange().expectStatus().isEqualTo(List.of("ADMIN", "AUDITOR", "STORAGE_ADMIN").contains(role) ? 204 : 403);
+        }
+        client.get().uri("/api/v1/monitoring/audit/events").exchange().expectStatus().isUnauthorized();
+    }
+
+    @Test
     void authAdministrationAndAuditEnforceDistinctRoles() {
         client.get().uri("/api/v1/auth/me").headers(h -> h.setBearerAuth("USER"))
                 .exchange().expectStatus().isNoContent();

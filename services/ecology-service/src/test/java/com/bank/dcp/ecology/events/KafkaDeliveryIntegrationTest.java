@@ -46,7 +46,7 @@ class KafkaDeliveryIntegrationTest {
     @SpringBootConfiguration
     @EnableAutoConfiguration(exclude=HibernateJpaAutoConfiguration.class)
     @Import({EventTransportConfiguration.class,MeasurementConsumerConfiguration.class,MeasurementKafkaListener.class,
-            MeasurementReadModelService.class,EcologyEventOutbox.class,EventOutboxPublisher.class})
+            MeasurementReadModelService.class,com.bank.dcp.ecology.common.EcologyReadCache.class,EcologyEventOutbox.class,EventOutboxPublisher.class})
     static class App {}
     @DynamicPropertySource static void properties(DynamicPropertyRegistry r) throws Exception {
         r.add("spring.datasource.url",db::getJdbcUrl);r.add("spring.datasource.username",db::getUsername);r.add("spring.datasource.password",db::getPassword);

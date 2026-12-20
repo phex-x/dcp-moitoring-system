@@ -12,15 +12,19 @@
 | Auth | 14 endpoints, пользователи и роли, Argon2id, RS256 JWT, refresh rotation, bootstrap ADMIN, аудит, Redis rate limit |
 | Безопасность | Gateway проверяет JWT и очищает identity/IP-заголовки; Monitoring и Ecology самостоятельно проверяют JWT и RBAC |
 | Monitoring | Liquibase/JPA, CRUD ЦОД/стоек/серверов/источников, статусы, валидация, фильтрация/пагинация, одиночный и bulk импорт, временные ряды |
-| Сбор | Simulator, ручные test/sync, opt-in расписание с persisted интервалами, распределённая защита sync, журнал collector jobs |
+| Сбор | Simulator, CSV, HTTP API и PostgreSQL, ручные test/sync, opt-in расписание, распределённая защита sync, повторный импорт без дублей, журнал collector jobs |
 | Импорт и агрегаты | Опциональный Idempotency-Key с атомарным replay одиночного/bulk импорта; SQL count/MIN/MAX/AVG мощности и сумма энергии по фильтрам |
-| Dashboard | Сводка ЦОД, power/energy series, server-status; PUE при явно переданной facility energy |
+| Dashboard | Сводка ЦОД, power/energy series, server-status, top servers по энергопотреблению; PUE при явно переданной facility energy |
 | OpenAPI | Ручные YAML, локальный Swagger UI и JSON/YAML всех модулей; Gateway объединяет выбор документации сервисов |
 | Каталог Ecology | Liquibase/JPA, ручной CRUD источников и объектов, фильтры/сортировка/пагинация, soft delete, JWT/RBAC, отдельный namespace `/api/v1/ecology` |
-| Анализ Ecology | Ручные запуски анализа метаданных: дубликаты по существующему checksum, группы версий, устаревшие данные и профили качества; неизменяемые снимки и история |
+| Анализ Ecology | Анализ метаданных и доступного TEXT payload демоисточника, дубликаты, группы версий, устаревшие данные, профили качества, счётчики дефектов; неизменяемые снимки и история |
 | Индекс и рекомендации | Четыре компонента индекса, явные веса и коэффициенты, оценки стоимости/энергии, рекомендации и отчёт; apply фиксирует отметку без изменения каталога |
 | Инвентаризация и хранение | Сканирование управляемого демоисточника, согласование, архивирование и удаление содержимого, журнал действий |
 | Kafka | Транзакционный outbox измерений и инвентаризации, обработка повторов, последнее измерение сервера и DLT |
+| Аудит | Журналы Auth, Monitoring и Ecology с RBAC, актором и состояниями до/после изменения |
+| Redis | Кэш dashboard, текущих метрик/индекса и последних измерений, TTL, fallback на PostgreSQL |
+| Автоматизация | Opt-in цикл инвентаризации, анализа, пересчёта и retention с журналом и межпроцессной блокировкой |
+| Наблюдаемость | Prometheus во всех приложениях, Grafana dashboard, X-Request-Id и корреляция логов |
 
 Этап завершения Auth проверен независимым ревью: исправлены конкурентные изменения ADMIN и refresh, транзакции аудита, JWT, запуск Monitoring и CORS Gateway. Полный `clean verify`: 174 теста, 0 failures/errors/skipped. Подробности и границы проверки — [отчёт ревью](reviews/auth-rbac-completion.md). Контракт — [auth-rbac-completion.md](specs/auth-rbac-completion.md), запуск — [инструкция](runbooks/auth-monitoring-local.md).
 
@@ -38,19 +42,16 @@
 | --- | --- |
 | React | Клиент ещё не создан: login, infrastructure, measurements/charts, catalog/analysis/retention/audit/admin |
 | Демонстрационный стенд | Повторяемый seed, запуск приложений с инфраструктурой, резервное копирование/восстановление с checksum, демонстрация сквозного сценария |
-| 1. Kafka | Outbox в одной транзакции с measurement, publisher/retry, envelope/versioning/topics, идемпотентный consumer и DLT. Сейчас есть только таблица/model/repository outbox; события не публикуются |
-| 2. Инвентаризация Ecology | Автоматическое извлечение и нормализация метаданных, jobs/API, upsert каталога, статистика scan; ручной CRUD не заменяет inventory |
-| 3. Retention и аудит | Policies/candidates, согласование, выполнение и before/after audit на основе каталога и identity |
-| 4. React | Клиент ещё не создан: login, infrastructure, measurements/charts, catalog/analysis/retention/audit/admin |
-| 5. Демонстрационный стенд | Повторяемый seed, запуск приложений с инфраструктурой, резервное копирование/восстановление с checksum, демонстрация сквозного сценария |
 
-Дополнительно остаются Redis cache, аудит Monitoring/Ecology, сквозной формат ошибок/корреляция, Prometheus registry/Grafana, расписания Ecology/backup, CI и нагрузочные/сквозные проверки. Из выявленных пробелов метрик: avgAgeDays/maxAgeDays рассчитываются внутри analysis document, но пока не выдаются API; отдельные compression/redundant-copy показатели отсутствуют. Качество реализовано на уровне метаданных, не содержимого записей. CI выполняется отдельной задачей девопса; реальные inventory connectors также остаются отдельным этапом. Настройки расписания, гарантия replay и ограничения агрегатов описаны в [инструкции Monitoring](runbooks/monitoring-completion.md). Actuator exposure `prometheus` в YAML сам по себе не создаёт рабочий Prometheus endpoint без registry.
+PR №16 завершил Kafka, демоинвентаризацию, retention и блокеры Monitoring/dashboard/метрик. Полный Java 21 / Docker `clean verify` на этом этапе — **806 тестов, 0 failures/errors/skipped**. [Отчёт ревью](reviews/ecology-inventory-retention.md) и [инструкция запуска](runbooks/ecology-inventory-retention.md).
+
+Оставшиеся обязательные backend-задачи из отчёта закрыты в согласованном объёме. Итоговый `clean verify` на Java 21 / Docker — **823 теста, 0 failures/errors/skipped**, четыре цели Prometheus UP. [Отчёт ревью](reviews/backend-completion.md). [Контракт](specs/backend-completion.md), [запуск и проверка](runbooks/backend-completion.md). CI выполняется отдельной задачей девопса. Внешние адаптеры содержимого за пределами управляемого демоисточника, нагрузочные и итоговые сквозные проверки относятся к следующим этапам.
 
 ## Расхождения, которые нельзя решать молча
 
 - Конфликт PDF `/api/v1/sources` разрешён контрактом каталога: Monitoring сохраняет этот путь, Ecology использует `/api/v1/ecology/sources` и `/api/v1/ecology/data-objects`.
-- Реальные dashboard endpoints имеют вид `/dashboard/data-centers/{id}/summary`, `/power-energy-series`, `/server-status`; PDF перечисляет overview/power/energy/server-health. Текущие пути описаны в [API dashboard](api/monitoring-dashboard.md); менять их при завершении Auth не требуется.
+- Реальные dashboard endpoints имеют вид `/dashboard/data-centers/{id}/summary`, `/power-energy-series`, `/server-status`, `/top-servers`; PDF перечисляет overview/power/energy/server-health. Текущие пути описаны в [API dashboard](api/monitoring-dashboard.md); менять их при завершении Auth не требуется.
 - В проекте Java 21 / Spring Boot 3.5.16 / PostgreSQL 17 / Kafka 4.1.1. В PDF предлагаются более новые версии; обновление стека следует оформлять отдельной задачей с проверкой совместимости.
-- Kafka, backup/restore и React ещё не образуют рабочий сквозной сценарий. Анализ Ecology работает с метаданными и явными коэффициентами, без чтения содержимого, внешних коннекторов и исполнения retention; это не означает готовность всего MVP.
+- Полный сквозной сценарий с React и backup/restore остаётся на итоговую демонстрацию. Инвентаризация и retention используют управляемый демоисточник.
 
 Анализ ограничен 5000 объектами; неизвестные входные величины дают null. Сортировка qualityScore доступна для результатов конкретного запуска `/quality/results`. Контракт — [ecology-analysis.md](specs/ecology-analysis.md), примеры — [инструкция запуска](runbooks/ecology-analysis.md).

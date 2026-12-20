@@ -27,3 +27,9 @@ GET /api/v1/dashboard/data-centers/{dataCenterId}/summary?from=2026-11-01T00:00:
 `GET /api/v1/dashboard/data-centers/{dataCenterId}/server-status`
 
 Возвращает количество серверов ЦОДа по каждому статусу, включая статусы с нулевым количеством.
+
+## Серверы по расходу энергии
+
+`GET /api/v1/dashboard/data-centers/{dataCenterId}/top-servers?from={from}&to={to}&limit=10`
+
+Период ограничен 366 сутками, `limit` — от 1 до 100. Ответ содержит массив записей с `serverId`, `serverName`, `energyKwh`, `avgPowerW` и `measurementCount`, отсортированный по убыванию энергии и затем по UUID сервера. При отсутствии измерений возвращается пустой массив. Доступ разрешён ADMIN, STORAGE_ADMIN и AUDITOR.

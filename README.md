@@ -8,10 +8,10 @@
 | --- | --- | --- |
 | `gateway/api-gateway` | 8080 | Маршрутизация Auth/Monitoring/Ecology, проверка JWT, CORS, очистка клиентских identity-заголовков |
 | `services/auth-service` | 8081 | Регистрация, login/refresh/logout, RS256 JWT, пользователи/роли, аудит, Redis rate limit |
-| `services/monitoring-service` | 8082 | CRUD инфраструктуры, идемпотентный импорт, агрегаты, simulator и расписание, история сборов, dashboard, JWT/RBAC |
-| `services/ecology-service` | 8083 | Ручной каталог источников/объектов, soft delete, фильтры, PostgreSQL, JWT/RBAC; анализ метаданных, индекс и рекомендации |
+| `services/monitoring-service` | 8082 | CRUD инфраструктуры и аудит, идемпотентный импорт, CSV/HTTP/PostgreSQL/simulator, расписание, dashboard и Redis, JWT/RBAC |
+| `services/ecology-service` | 8083 | Каталог, демоинвентаризация, анализ метаданных и TEXT-содержимого, индекс, рекомендации, retention, аудит, Redis и расписание |
 
-React-клиент ещё не создан. Kafka доступна в Compose; публикация событий через outbox пока не реализована. Полная карта оставшейся работы — в [плане продолжения](docs/implementation-status.md).
+React-клиент ещё не создан. Kafka доступна в Compose; публикация событий через транзакционный outbox включается параметром DCP_EVENTS_ENABLED. Полная карта оставшейся работы — в [плане продолжения](docs/implementation-status.md).
 
 ## Локальная инфраструктура
 
@@ -32,3 +32,5 @@ Health: `/actuator/health`. Контракты: [Auth/RBAC](docs/specs/auth-rbac
 Анализ метаданных, индекс и оценки хранения: [инструкция Ecology](docs/runbooks/ecology-analysis.md). Метод metadata-v1, неизменяемые снимки, ручные коэффициенты и рекомендации с отметкой применения.
 
 [Инвентаризация, политики хранения и доставка через Kafka](docs/runbooks/ecology-inventory-retention.md).
+
+[Завершение backend: внешние источники телеметрии, кэш, аудит, расписания и наблюдаемость](docs/runbooks/backend-completion.md).

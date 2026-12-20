@@ -53,7 +53,8 @@ class AutomaticCollectionAcceptanceTest {
             assertThat(jdbc.queryForObject("select count(*) from energy_measurements where source_id=?", Long.class, source)).isEqualTo(1);
         });
         await().during(Duration.ofMillis(250)).atMost(Duration.ofSeconds(3)).untilAsserted(() -> {
-            assertThat(jdbc.queryForObject("select count(*) from collector_jobs", Long.class)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("select count(*) from collector_jobs", Long.class)).isEqualTo(2);
+            assertThat(jdbc.queryForObject("select count(*) from collector_jobs where source_id=? and status='FAILED'", Long.class, unsupported)).isEqualTo(1);
             assertThat(jdbc.queryForObject("select last_attempt_at is not null from measurement_sources where id=?", Boolean.class, source)).isTrue();
         });
     }

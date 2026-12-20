@@ -12,6 +12,7 @@ import com.bank.dcp.monitoring.datacenter.entity.DataCenter;
 import com.bank.dcp.monitoring.datacenter.mapper.DataCenterMapper;
 import com.bank.dcp.monitoring.datacenter.repository.DataCenterRepository;
 import lombok.RequiredArgsConstructor;
+import com.bank.dcp.monitoring.audit.MonitoringAuditService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -23,6 +24,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class DataCenterService {
+    private final MonitoringAuditService audit;
     private final DataCenterRepository repository;
     private final DataCenterMapper mapper;
 
@@ -49,29 +51,38 @@ public class DataCenterService {
         DataCenter entity = mapper.toEntity(request);
         DataCenter savedEntity = repository.saveAndFlush(entity);
 
-        return mapper.toResponse(savedEntity);
+        var response = mapper.toResponse(savedEntity);
+        audit.append("CREATE", "DATA_CENTER", savedEntity.getId(), null, response);
+        return response;
     }
 
     @Transactional
     public DataCenterResponse patch(UUID id, DataCenterPatchRequest request) {
-        DataCenter entity = getDataCenterById(id);
+        DataCenter entity = repository.findForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException(Constants.ResourceNames.DATA_CENTER, id));
+        var before = mapper.toResponse(entity);
         if (Objects.nonNull(request.status()) && !entity.getStatus().canTransitionTo(request.status())) {
             throw new BusinessRuleViolationException(Constants.Messages.INVALID_INFRASTRUCTURE_STATUS_TRANSITION);
         }
         mapper.patch(request, entity);
 
         DataCenter savedEntity = repository.saveAndFlush(entity);
-        return mapper.toResponse(savedEntity);
+        var response = mapper.toResponse(savedEntity);
+        audit.append("PATCH", "DATA_CENTER", id, before, response);
+        return response;
     }
 
     @Transactional
     public void deactivate(UUID id) {
-        DataCenter entity = getDataCenterById(id);
+        DataCenter entity = repository.findForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException(Constants.ResourceNames.DATA_CENTER, id));
+        var before = mapper.toResponse(entity);
         if (!entity.getStatus().canTransitionTo(InfrastructureStatus.INACTIVE)) {
             throw new BusinessRuleViolationException(Constants.Messages.DECOMMISSIONED_INFRASTRUCTURE_DEACTIVATION);
         }
         mapper.deactivate(entity);
         repository.saveAndFlush(entity);
+        audit.append("DEACTIVATE", "DATA_CENTER", id, before, mapper.toResponse(entity));
     }
 
     private DataCenter getDataCenterById(UUID id) {
