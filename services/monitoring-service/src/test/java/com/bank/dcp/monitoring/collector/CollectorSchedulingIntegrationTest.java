@@ -68,15 +68,16 @@ class CollectorSchedulingIntegrationTest {
         sync.synchronize(source,null,true);
         assertThat(jdbc.queryForObject("select count(*) from collector_jobs",Integer.class)).isEqualTo(2);
     }
-    @Test void inactiveAndUnsupportedSourcesAreSkippedWithoutJobs() {
+    @Test void inactiveSourcesSkippedAndExternalSourcesCollected() {
         jdbc.update("update measurement_sources set status='INACTIVE'");
         assertThat(sync.synchronize(source,null,true)).isNull();
         assertThat(sources.findDue(java.time.Instant.now(),100)).isEmpty();
         jdbc.update("update measurement_sources set status='ACTIVE', type='HTTP_API'");
-        assertThat(sync.synchronize(source,null,true)).isNull();
+        assertThat(sources.findDue(java.time.Instant.now(),100)).contains(source);
+        assertThat(sync.synchronize(source,null,true)).isNotNull();
         assertThat(sources.findDue(java.time.Instant.now(),100)).isEmpty();
-        assertThat(jdbc.queryForObject("select count(*) from collector_jobs",Integer.class)).isZero();
-        verify(collector,never()).collect(any(),anyInt());
+        assertThat(jdbc.queryForObject("select count(*) from collector_jobs",Integer.class)).isEqualTo(1);
+        verify(collector).collect(any(),anyInt());
     }
     @Test void explicitDeactivationWaitsForRunningSyncAndRemainsInactive() throws Exception {
         CountDownLatch entered=new CountDownLatch(1),release=new CountDownLatch(1),deactivating=new CountDownLatch(1);

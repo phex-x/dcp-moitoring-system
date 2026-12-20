@@ -14,7 +14,7 @@ public interface MeasurementSourceRepository extends JpaRepository<MeasurementSo
 
     @org.springframework.data.jpa.repository.Query(value = """
         SELECT id FROM measurement_sources
-        WHERE type = 'SIMULATOR' AND status IN ('ACTIVE','UNAVAILABLE')
+        WHERE status IN ('ACTIVE','UNAVAILABLE')
           AND (last_attempt_at IS NULL OR last_attempt_at + COALESCE(poll_interval_sec,60) * interval '1 second' <= :now)
         ORDER BY last_attempt_at ASC NULLS FIRST, id ASC LIMIT :batchSize
         """, nativeQuery = true)

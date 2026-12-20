@@ -36,6 +36,13 @@ public class DashboardService {
     private final DataCenterRepository dataCenterRepository;
     private final EnergyMeasurementRepository measurementRepository;
     private final ServerRepository serverRepository;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private DashboardCache cache;
+
+    private <T> T cached(String key, com.fasterxml.jackson.core.type.TypeReference<T> type,
+                         java.util.function.Supplier<T> loader) {
+        return cache == null ? loader.get() : cache.get(key, type, loader);
+    }
 
     public DashboardSummaryResponse getSummary(
             UUID dataCenterId,
@@ -45,6 +52,12 @@ public class DashboardService {
     ) {
         validatePeriod(from, to);
         validateFacilityEnergy(facilityEnergyKwh);
+        return cached("summary:" + dataCenterId + ":" + from + ":" + to + ":" + facilityEnergyKwh,
+                new com.fasterxml.jackson.core.type.TypeReference<DashboardSummaryResponse>() {},
+                () -> computeSummary(dataCenterId, from, to, facilityEnergyKwh));
+    }
+
+    private DashboardSummaryResponse computeSummary(UUID dataCenterId, Instant from, Instant to, BigDecimal facilityEnergyKwh) {
         DataCenter dataCenter = getDataCenterById(dataCenterId);
         EnergyMeasurementRepository.DashboardAggregateProjection aggregate = measurementRepository
                 .getDashboardAggregate(dataCenterId, from, to);
@@ -82,8 +95,13 @@ public class DashboardService {
     ) {
         validatePeriod(from, to);
         validateSeriesWindow(from, to, interval);
-        getDataCenterById(dataCenterId);
+        return cached("series:" + dataCenterId + ":" + from + ":" + to + ":" + interval,
+                new com.fasterxml.jackson.core.type.TypeReference<List<DashboardSeriesPointResponse>>() {},
+                () -> computeSeries(dataCenterId, from, to, interval));
+    }
 
+    private List<DashboardSeriesPointResponse> computeSeries(UUID dataCenterId, Instant from, Instant to, DashboardInterval interval) {
+        getDataCenterById(dataCenterId);
         return measurementRepository.getDashboardSeries(
                         dataCenterId,
                         from,
@@ -100,6 +118,27 @@ public class DashboardService {
     }
 
     public DashboardServerStatusResponse getServerStatus(UUID dataCenterId) {
+        return cached("status:" + dataCenterId,
+                new com.fasterxml.jackson.core.type.TypeReference<DashboardServerStatusResponse>() {},
+                () -> computeServerStatus(dataCenterId));
+    }
+
+    public List<com.bank.dcp.monitoring.dashboard.dto.TopServerResponse> getTopServers(UUID dataCenterId, Instant from,
+                                                                                     Instant to, int limit) {
+        validatePeriod(from, to);
+        if (limit < 1 || limit > 100) throw new InvalidRequestException("Некорректный limit");
+        return cached("top:" + dataCenterId + ":" + from + ":" + to + ":" + limit,
+                new com.fasterxml.jackson.core.type.TypeReference<List<com.bank.dcp.monitoring.dashboard.dto.TopServerResponse>>() {},
+                () -> {
+                    getDataCenterById(dataCenterId);
+                    return measurementRepository.getTopServers(dataCenterId, from, to, limit).stream()
+                            .map(row -> new com.bank.dcp.monitoring.dashboard.dto.TopServerResponse(
+                                    row.getServerId(), row.getServerName(), row.getEnergyKwh(), row.getAvgPowerW(),
+                                    row.getMeasurementCount())).toList();
+                });
+    }
+
+    private DashboardServerStatusResponse computeServerStatus(UUID dataCenterId) {
         getDataCenterById(dataCenterId);
         Map<InfrastructureStatus, Long> serverCounts = getServerCounts(dataCenterId);
         List<ServerStatusCountResponse> statuses = Stream.of(InfrastructureStatus.values())

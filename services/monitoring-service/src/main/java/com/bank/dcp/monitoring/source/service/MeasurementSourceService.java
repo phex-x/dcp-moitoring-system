@@ -24,6 +24,7 @@ import com.bank.dcp.monitoring.source.entity.MeasurementSource;
 import com.bank.dcp.monitoring.source.mapper.MeasurementSourceMapper;
 import com.bank.dcp.monitoring.source.repository.MeasurementSourceRepository;
 import lombok.RequiredArgsConstructor;
+import com.bank.dcp.monitoring.audit.MonitoringAuditService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -37,6 +38,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class MeasurementSourceService {
+    private final MonitoringAuditService audit;
     private static final int DEFAULT_SAMPLES_PER_SERVER = Constants.Validation.DEFAULT_SAMPLES_PER_SERVER;
 
     private final MeasurementSourceRepository sourceRepository;
@@ -71,13 +73,16 @@ public class MeasurementSourceService {
         MeasurementSource source = sourceMapper.toEntity(request, dataCenter);
         MeasurementSource savedSource = sourceRepository.saveAndFlush(source);
 
-        return sourceMapper.toResponse(savedSource);
+        var response = sourceMapper.toResponse(savedSource);
+        audit.append("CREATE", "MEASUREMENT_SOURCE", savedSource.getId(), null, response);
+        return response;
     }
 
     @Transactional
     public MeasurementSourceResponse patch(UUID id, MeasurementSourcePatchRequest request) {
         MeasurementSource source = sourceRepository.findForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException(Constants.ResourceNames.SOURCE, id));
+        var before = sourceMapper.toResponse(source);
         if (Objects.nonNull(request.status()) && !source.getStatus().canTransitionTo(request.status())) {
             throw new BusinessRuleViolationException(Constants.Messages.INVALID_SOURCE_STATUS_TRANSITION);
         }
@@ -87,18 +92,22 @@ public class MeasurementSourceService {
         sourceMapper.patch(request, dataCenter, source);
 
         MeasurementSource savedSource = sourceRepository.saveAndFlush(source);
-        return sourceMapper.toResponse(savedSource);
+        var response = sourceMapper.toResponse(savedSource);
+        audit.append("PATCH", "MEASUREMENT_SOURCE", id, before, response);
+        return response;
     }
 
     @Transactional
     public void deactivate(UUID id) {
         MeasurementSource source = sourceRepository.findForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException(Constants.ResourceNames.SOURCE, id));
+        var before = sourceMapper.toResponse(source);
         if (!source.getStatus().canTransitionTo(MeasurementSourceStatus.INACTIVE)) {
             throw new BusinessRuleViolationException(Constants.Messages.SOURCE_CANNOT_BE_INACTIVE);
         }
         sourceMapper.deactivate(source);
         sourceRepository.saveAndFlush(source);
+        audit.append("DEACTIVATE", "MEASUREMENT_SOURCE", id, before, sourceMapper.toResponse(source));
     }
 
     @Transactional
@@ -106,10 +115,17 @@ public class MeasurementSourceService {
         MeasurementSource source = sourceRepository.findForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException(Constants.ResourceNames.SOURCE, id));
         Instant checkedAt = Instant.now();
-        boolean available = source.getType() == MeasurementSourceType.SIMULATOR
-                && source.getStatus() != MeasurementSourceStatus.INACTIVE;
+        boolean available = source.getStatus() != MeasurementSourceStatus.INACTIVE;
+        if (available && source.getType() != MeasurementSourceType.SIMULATOR) {
+            try {
+                telemetryCollector.collect(source, 1);
+            } catch (RuntimeException failure) {
+                available = false;
+            }
+        }
         String message = available
-                ? Constants.Messages.SIMULATOR_SOURCE_AVAILABLE
+                ? (source.getType() == MeasurementSourceType.SIMULATOR
+                        ? Constants.Messages.SIMULATOR_SOURCE_AVAILABLE : "Source is available")
                 : Constants.Messages.SOURCE_UNAVAILABLE;
 
         if (available) {
