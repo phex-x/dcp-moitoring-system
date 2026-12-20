@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: DCP API Gateway
   version: v1
-  description: Единая точка входа для Auth и Monitoring. Собственных бизнес-операций нет. Выберите сервис в списке Swagger UI.
+  description: Единая точка входа для Auth, Monitoring и Ecology. Запросы журнала GET /api/v1/monitoring/audit/events и GET /api/v1/ecology/audit/events доступны ADMIN и AUDITOR. Валидный X-Request-Id сохраняется при маршрутизации. Собственных бизнес-операций нет. Выберите сервис в списке Swagger UI.
 servers:
   - url: /
 paths: {}

@@ -30,6 +30,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import static org.assertj.core.api.Assertions.*;
 
+@org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class GatewayApplicationIntegrationTest {
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -37,8 +38,12 @@ class GatewayApplicationIntegrationTest {
     private static final HttpServer ECOLOGY_DOWNSTREAM;
     private static final KeyPair KEYS;
     private static final Path PUBLIC_KEY;
+    private static final int MANAGEMENT_PORT;
     static {
         try {
+            try (var socket = new java.net.ServerSocket(0)) {
+                MANAGEMENT_PORT = socket.getLocalPort();
+            }
             var generator = KeyPairGenerator.getInstance("RSA");
             generator.initialize(2048);
             KEYS = generator.generateKeyPair();
@@ -74,6 +79,8 @@ class GatewayApplicationIntegrationTest {
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
+        registry.add("management.server.port", () -> MANAGEMENT_PORT);
+        registry.add("dcp.prometheus.enabled", () -> true);
         registry.add("auth.jwt.public-key-location", () -> PUBLIC_KEY.toUri().toString());
         registry.add("AUTH_SERVICE_URI", () -> "http://127.0.0.1:" + DOWNSTREAM.getAddress().getPort());
         registry.add("MONITORING_SERVICE_URI", () -> "http://127.0.0.1:" + DOWNSTREAM.getAddress().getPort());
@@ -104,7 +111,43 @@ class GatewayApplicationIntegrationTest {
         assertThat(headers.toString()).doesNotContain("203.0.113");
         assertThat(header(headers, "X-Correlation-Id")).isEqualTo("correlation-1");
         assertThat(header(headers, "X-Request-Id")).isEqualTo(response.headers().firstValue("X-Request-Id").orElseThrow())
-                .isNotEqualTo("forged");
+                .isEqualTo("forged");
+    }
+
+    @Test
+    void correlationMatchesSecurityProblemsAndNormalizesInvalidHeader() throws Exception {
+        var response = send(HttpRequest.newBuilder(uri("/api/v1/servers"))
+                .header("X-Request-Id", "bad value").GET());
+        assertThat(response.statusCode()).isEqualTo(401);
+        String id = response.headers().firstValue("X-Request-Id").orElseThrow();
+        assertThat(java.util.UUID.fromString(id)).isNotNull();
+        assertThat(JSON.readTree(response.body()).path("traceId").asText()).isEqualTo(id);
+        var valid = send(HttpRequest.newBuilder(uri("/api/v1/servers"))
+                .header("X-Request-Id", "demo:request-1").GET());
+        assertThat(valid.headers().firstValue("X-Request-Id")).contains("demo:request-1");
+        assertThat(JSON.readTree(valid.body()).path("traceId").asText()).isEqualTo("demo:request-1");
+    }
+
+    @Test
+    void frameworkErrorsIncludeTheRequestId() throws Exception {
+        var response = send(HttpRequest.newBuilder(uri("/swagger-ui/unknown.js"))
+                .header("X-Request-Id", "framework-error").header("Accept", "application/json").GET());
+        assertThat(response.statusCode()).isEqualTo(404);
+        assertThat(response.headers().firstValue("X-Request-Id")).contains("framework-error");
+        assertThat(JSON.readTree(response.body()).path("traceId").asText()).isEqualTo("framework-error");
+    }
+
+    @Test
+    void prometheusIsAccessibleOnManagementPortOnly() throws Exception {
+        var scrape = send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + MANAGEMENT_PORT
+                + "/actuator/prometheus")).GET());
+        assertThat(scrape.statusCode()).isEqualTo(200);
+        assertThat(scrape.body()).contains("jvm_memory_used_bytes");
+        var response = send(HttpRequest.newBuilder(uri("/actuator/prometheus")).GET());
+        assertThat(response.statusCode()).isEqualTo(401);
+        var authenticated = send(HttpRequest.newBuilder(uri("/actuator/prometheus"))
+                .header("Authorization", "Bearer " + token("ADMIN")).GET());
+        assertThat(authenticated.statusCode()).isEqualTo(403);
     }
 
     @Test

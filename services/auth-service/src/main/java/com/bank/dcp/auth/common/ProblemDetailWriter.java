@@ -6,7 +6,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -28,14 +27,7 @@ public class ProblemDetailWriter {
         problem.setInstance(java.net.URI.create(request.getRequestURI()));
         problem.setProperty("code", code);
         problem.setProperty("message", detail);
-        String correlationId = request.getHeader("X-Request-Id");
-        if (correlationId == null || correlationId.isBlank()) {
-            correlationId = request.getHeader("X-Correlation-Id");
-        }
-        if (correlationId == null || !correlationId.matches("[A-Za-z0-9._-]{1,128}")) {
-            correlationId = UUID.randomUUID().toString();
-        }
-        problem.setProperty("traceId", correlationId);
+        problem.setProperty("traceId", RequestCorrelationFilter.requestId(request));
         problem.setProperty("timestamp", Instant.now().toString());
         problem.setProperty("details", List.of());
         return problem;
@@ -43,6 +35,7 @@ public class ProblemDetailWriter {
 
     public void write(HttpServletRequest request, HttpServletResponse response,
                       HttpStatus status, String code, String title, String detail) throws IOException {
+        response.setHeader(RequestCorrelationFilter.HEADER, RequestCorrelationFilter.requestId(request));
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
         objectMapper.writeValue(response.getOutputStream(), create(request, status, code, title, detail));

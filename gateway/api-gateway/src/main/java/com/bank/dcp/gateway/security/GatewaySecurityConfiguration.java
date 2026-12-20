@@ -7,7 +7,6 @@ import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
@@ -87,7 +86,10 @@ public class GatewaySecurityConfiguration {
             ServerHttpSecurity http,
             Converter<Jwt, Mono<AbstractAuthenticationToken>> jwtAuthenticationConverter,
             ObjectMapper objectMapper,
-            @Value("${docs.enabled:true}") boolean apiDocsEnabled) {
+            @Value("${docs.enabled:true}") boolean apiDocsEnabled,
+            @Value("${dcp.prometheus.enabled:false}") boolean prometheusEnabled,
+            @Value("${management.server.port:0}") int managementPort,
+            @Value("${server.port:8080}") int applicationPort) {
         ServerAuthenticationEntryPoint authenticationEntryPoint = (exchange, exception) ->
                 writeProblem(objectMapper, exchange, HttpStatus.UNAUTHORIZED, "AUTHENTICATION_ERROR", "Authentication required");
         ServerAccessDeniedHandler accessDeniedHandler = (exchange, exception) ->
@@ -98,6 +100,11 @@ public class GatewaySecurityConfiguration {
                 .authorizeExchange(authorize -> authorize
                         .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .pathMatchers(HttpMethod.GET, "/actuator/health", "/actuator/info").permitAll()
+                        .pathMatchers(HttpMethod.GET, "/actuator/prometheus")
+                        .access((authentication, context) -> Mono.just(new AuthorizationDecision(
+                                prometheusEnabled && managementPort > 0 && managementPort != applicationPort
+                                        && context.getExchange().getRequest().getLocalAddress() != null
+                                        && context.getExchange().getRequest().getLocalAddress().getPort() == managementPort)))
                         .pathMatchers(HttpMethod.GET, "/swagger-ui.html", "/swagger-ui/**", "/webjars/swagger-ui/**",
                                 "/v3/api-docs", "/v3/api-docs.yaml", "/v3/api-docs/swagger-config",
                                 "/v3/api-docs/auth-service", "/v3/api-docs/monitoring-service",
@@ -120,7 +127,7 @@ public class GatewaySecurityConfiguration {
                         .hasAnyRole("ADMIN", "DATA_STEWARD", "STORAGE_ADMIN", "AUDITOR")
                         .pathMatchers(HttpMethod.POST, "/api/v1/ecology/retention/actions/{id}/approve", "/api/v1/ecology/retention/actions/{id}/execute")
                         .hasAnyRole("ADMIN", "STORAGE_ADMIN")
-                        .pathMatchers(HttpMethod.GET, "/api/v1/ecology/audit/events")
+                        .pathMatchers(HttpMethod.GET, "/api/v1/ecology/audit/events", "/api/v1/monitoring/audit/events")
                         .hasAnyRole("ADMIN", "AUDITOR")
                         .pathMatchers(HttpMethod.GET, "/api/v1/ecology/monitoring/server-latest/{serverId}")
                         .hasAnyRole("ADMIN", "DATA_STEWARD", "STORAGE_ADMIN", "AUDITOR", "USER")
@@ -181,6 +188,8 @@ public class GatewaySecurityConfiguration {
 
     private Mono<Void> writeProblem(ObjectMapper objectMapper, ServerWebExchange exchange,
                                     HttpStatus status, String code, String message) {
+        String requestId = RequestCorrelationFilter.normalize(
+                exchange.getRequest().getHeaders().getFirst(RequestCorrelationFilter.HEADER));
         byte[] body;
         try {
             body = objectMapper.writeValueAsBytes(Map.of(
@@ -189,15 +198,14 @@ public class GatewaySecurityConfiguration {
                     "status", status.value(),
                     "code", code,
                     "message", message,
-                    "traceId", exchange.getRequest().getHeaders().getFirst("X-Request-Id") == null
-                            ? UUID.randomUUID().toString()
-                            : exchange.getRequest().getHeaders().getFirst("X-Request-Id"),
+                    "traceId", requestId,
                     "timestamp", Instant.now().toString(),
                     "details", List.of()));
         } catch (IOException exception) {
             return Mono.error(exception);
         }
 
+        exchange.getResponse().getHeaders().set(RequestCorrelationFilter.HEADER, requestId);
         exchange.getResponse().setStatusCode(status);
         exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_PROBLEM_JSON);
         DataBuffer buffer = exchange.getResponse().bufferFactory().wrap(body);

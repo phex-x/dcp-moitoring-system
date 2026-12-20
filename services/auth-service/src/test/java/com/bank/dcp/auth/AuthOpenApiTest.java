@@ -67,6 +67,7 @@ class AuthOpenApiTest extends AbstractAuthOpenApiTest {
         assertThat(api.at("/components/schemas/RegisterRequest/required").toString()).contains("username", "email", "password", "firstName", "lastName");
         assertThat(api.toString()).doesNotContain("HttpServletRequest", "\"Jwt\"");
         mvc.perform(get("/api/v1/auth/me")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/actuator/prometheus")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/users")).andExpect(status().isUnauthorized());
         mvc.perform(post("/v3/api-docs")).andExpect(status().isUnauthorized());
     }

@@ -47,6 +47,9 @@ auth:
     last-name: ${AUTH_BOOTSTRAP_ADMIN_LAST_NAME:}
 
 management:
+  metrics:
+    tags:
+      application: ${spring.application.name}
   endpoints:
     web:
       exposure:
@@ -58,3 +61,11 @@ management:
 # Документ OpenAPI разработчики поддерживают вручную в openapi/auth-service.yaml.
 docs:
   enabled: ${API_DOCS_ENABLED:true}
+
+logging:
+  pattern:
+    level: "%5p [traceId=%X{traceId:-}]"
+
+dcp:
+  prometheus:
+    enabled: ${DCP_PROMETHEUS_ENABLED:false}

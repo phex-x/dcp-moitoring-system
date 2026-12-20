@@ -55,7 +55,7 @@ public class AuthSecurityConfiguration {
         cors.setAllowedOrigins(List.of(frontendOrigin));
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Request-Id", "X-Correlation-Id"));
-        cors.setExposedHeaders(List.of("Retry-After", "X-Correlation-Id"));
+        cors.setExposedHeaders(List.of("Retry-After", "X-Correlation-Id", "X-Request-Id"));
         cors.setAllowCredentials(false);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", cors);
@@ -126,7 +126,8 @@ public class AuthSecurityConfiguration {
             Converter<Jwt, ? extends AbstractAuthenticationToken> jwtAuthenticationConverter,
             RedisRateLimitFilter rateLimitFilter,
             ProblemDetailWriter problemDetailWriter,
-            @Value("${docs.enabled:true}") boolean docsEnabled) throws Exception {
+            @Value("${docs.enabled:true}") boolean docsEnabled,
+            @Value("${dcp.prometheus.enabled:false}") boolean prometheusEnabled) throws Exception {
         http.csrf(AbstractHttpConfigurer::disable)
                 .cors(Customizer.withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -136,6 +137,8 @@ public class AuthSecurityConfiguration {
                         .access((authentication, context) -> new org.springframework.security.authorization.AuthorizationDecision(
                                 docsEnabled))
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/actuator/prometheus")
+                        .access((authentication, context) -> new org.springframework.security.authorization.AuthorizationDecision(prometheusEnabled))
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh").permitAll()
                         .requestMatchers("/api/v1/users", "/api/v1/users/**", "/api/v1/roles").hasRole("ADMIN")
