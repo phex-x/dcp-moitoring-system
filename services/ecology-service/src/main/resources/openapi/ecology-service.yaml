@@ -4,7 +4,7 @@ info:
   title: DCP Ecology API
   version: v1
   description: Ручной каталог источников и объектов данных. DELETE помечает запись INACTIVE. Внешние коннекторы,
-    Kafka и фактическое удаление данных не реализованы. Анализ метаданных metadata-v1, неизменяемые снимки, индекс,
+    Инвентаризация и retention демонстрационного источника, Kafka, анализ metadata-v1/content-v1, неизменяемые снимки, индекс,
     оценки хранения и рекомендации. Контракт поддерживается вручную. Инвентаризация управляемого demo-источника,
     retention с подтверждением/реальными demo-операциями и аудитом; Kafka read model измерений.
 servers:
@@ -3012,10 +3012,12 @@ components:
           type: string
           enum:
           - metadata-v1
+          - content-v1
         basis:
           type: string
           enum:
           - METADATA
+          - METADATA_AND_CONTENT
         catalogAsOf:
           type: string
           format: date-time
@@ -3072,6 +3074,26 @@ components:
             nullable: true
           description: Суммы размеров только duplicate IDs по категориям; unknown в категории даёт null.
           nullable: true
+        totalRecords:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+        invalidRecordCount:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+        emptyRecordCount:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+        anomalousRecordCount:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
       required:
       - id
       - sourceId
@@ -3089,6 +3111,10 @@ components:
       - redundantCopyCount
       - deduplicationFactor
       - categoryDuplicateBytes
+      - totalRecords
+      - invalidRecordCount
+      - emptyRecordCount
+      - anomalousRecordCount
     DuplicateGroup:
       type: object
       properties:
@@ -3192,16 +3218,16 @@ components:
           type: string
           enum:
           - METADATA
+          - METADATA_AND_CONTENT
+          - CONTENT
         evaluatedChecks:
           type: integer
           format: int64
           minimum: 0
-          maximum: 5000
         defectCount:
           type: integer
           format: int64
           minimum: 0
-          maximum: 5000
         qualityScore:
           type: number
           minimum: 0
@@ -3212,15 +3238,21 @@ components:
           format: int64
           minimum: 0
           nullable: true
-          enum:
-          - null
         invalidRecordCount:
           type: integer
           format: int64
           minimum: 0
           nullable: true
-          enum:
-          - null
+        emptyRecordCount:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+        anomalousRecordCount:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
       required:
       - objectId
       - basis
@@ -3229,8 +3261,9 @@ components:
       - qualityScore
       - totalRecords
       - invalidRecordCount
-      description: qualityScore=100*(1-defectCount/evaluatedChecks), null без проверок. Показатели реальных записей
-        totalRecords/invalidRecordCount всегда null.
+      - emptyRecordCount
+      - anomalousRecordCount
+      description: qualityScore=100*(1-defectCount/evaluatedChecks), null без проверок. Счётчики записей доступны для поддерживаемых демонстрационных TEXT-объектов; для остальных null.
     Weights:
       type: object
       properties:
@@ -3525,6 +3558,7 @@ components:
           type: string
           enum:
           - metadata-v1
+          - content-v1
         calculatedAt:
           type: string
           format: date-time
@@ -3587,10 +3621,12 @@ components:
           type: string
           enum:
           - metadata-v1
+          - content-v1
         basis:
           type: string
           enum:
           - METADATA
+          - METADATA_AND_CONTENT
         catalogAsOf:
           type: string
           format: date-time
@@ -3649,15 +3685,21 @@ components:
           format: int64
           minimum: 0
           nullable: true
-          enum:
-          - null
         invalidRecordCount:
           type: integer
           format: int64
           minimum: 0
           nullable: true
-          enum:
-          - null
+        emptyRecordCount:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+        anomalousRecordCount:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
         categoryBytes:
           type: object
           additionalProperties:
@@ -3737,6 +3779,8 @@ components:
       - qualityCoverage
       - totalRecords
       - invalidRecordCount
+      - emptyRecordCount
+      - anomalousRecordCount
       - categoryBytes
       - growthBytes
       - estimatedStorageCost
@@ -3755,10 +3799,10 @@ components:
       - redundantCopyCount
       - deduplicationFactor
       - categoryDuplicateBytes
-      description: Неизменяемый снимок metadata-v1. Неизвестная сумма null; reclaimable — union duplicate/stale/expired
+      description: Неизменяемый снимок metadata-v1 или content-v1. Неизвестная сумма null; reclaimable — union duplicate/stale/expired
         без повторного счёта. Cost/energy=bytes/10^9 * coefficient * periodSeconds/2592000; HALF_UP 6 знаков. Нет
         профиля/коэффициента — null. growthBytes относительно latest metric той же точной scope; null без сравнения.
-        totalRecords/invalidRecordCount всегда null; category без имени UNCATEGORIZED.
+        Счётчики записей null без оценки содержимого; category без имени UNCATEGORIZED.
     Recommendation:
       type: object
       properties:

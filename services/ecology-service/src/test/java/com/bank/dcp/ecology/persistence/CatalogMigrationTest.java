@@ -37,14 +37,14 @@ class CatalogMigrationTest {
         UUID source = insertSource();
         insertObject(source, "before-rollback");
 
-        try (var migrations = migrations()) { migrations.rollback(6, new Contexts(), new LabelExpression()); }
+        try (var migrations = migrations()) { migrations.rollback(7, new Contexts(), new LabelExpression()); }
         assertThat(jdbc.queryForObject("select to_regclass('data_objects') is null", Boolean.class)).isTrue();
         assertThat(jdbc.queryForObject("select to_regclass('data_sources') is null", Boolean.class)).isTrue();
         assertThat(jdbc.queryForObject("select value from independent_data", String.class)).isEqualTo("must survive");
         assertThat(jdbc.queryForObject("select count(*) from databasechangelog", Long.class)).isZero();
 
         try (var migrations = migrations()) { migrations.update(new Contexts(), new LabelExpression()); }
-        assertThat(jdbc.queryForObject("select count(*) from databasechangelog", Long.class)).isEqualTo(6);
+        assertThat(jdbc.queryForObject("select count(*) from databasechangelog", Long.class)).isEqualTo(7);
         assertThat(jdbc.queryForObject("select count(*) from data_objects", Long.class)).isZero();
         UUID newSource = insertSource();
         insertObject(newSource, "after-reapply");

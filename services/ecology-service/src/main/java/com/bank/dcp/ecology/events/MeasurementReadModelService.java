@@ -1,6 +1,9 @@
 package com.bank.dcp.ecology.events;
 
 import com.bank.dcp.ecology.common.exception.ResourceNotFoundException;
+import com.bank.dcp.ecology.common.EcologyReadCache;
+import java.time.Duration;
+import org.springframework.transaction.annotation.Isolation;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -18,7 +21,8 @@ public class MeasurementReadModelService {
     public static final String TOPIC="dcp.monitoring.measurement.v1";
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
-    public MeasurementReadModelService(JdbcTemplate jdbc,ObjectMapper json){this.jdbc=jdbc;this.json=json;}
+    private final EcologyReadCache cache;
+    public MeasurementReadModelService(JdbcTemplate jdbc,ObjectMapper json,EcologyReadCache cache){this.jdbc=jdbc;this.json=json;this.cache=cache;}
 
     @Transactional
     public void accept(String value) {
@@ -47,10 +51,15 @@ public class MeasurementReadModelService {
                 """,server,measurement,source,Timestamp.from(measured),eventId,payload.toString(),Timestamp.from(now));
     }
 
-    @Transactional(readOnly=true)
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public JsonNode latest(UUID serverId) {
-        return jdbc.query("select payload::text from monitoring_server_latest where server_id=?",(rs,row)->parse(rs.getString(1)),serverId)
-                .stream().findFirst().orElseThrow(()->new ResourceNotFoundException("Измерение сервера не найдено"));
+        UUID version = jdbc.query("select event_id from monitoring_server_latest where server_id=?",
+                (rs,row)->rs.getObject(1,UUID.class),serverId).stream().findFirst()
+                .orElseThrow(()->new ResourceNotFoundException("Измерение сервера не найдено"));
+        return cache.get("latest:" + serverId + ":" + version, Duration.ofSeconds(30), () ->
+                jdbc.query("select payload::text from monitoring_server_latest where server_id=? and event_id=?",
+                        (rs,row)->parse(rs.getString(1)),serverId,version)
+                        .stream().findFirst().orElseThrow(()->new ResourceNotFoundException("Измерение сервера не найдено")));
     }
     private JsonNode parse(String value) {
         if(value==null||value.length()>65536)throw invalid();

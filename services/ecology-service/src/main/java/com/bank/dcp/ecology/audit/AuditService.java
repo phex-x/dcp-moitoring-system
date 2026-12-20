@@ -6,7 +6,14 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.bank.dcp.ecology.common.EcologyCommandContext;
 import java.net.InetAddress;
+import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -22,10 +29,29 @@ import org.springframework.transaction.annotation.Transactional;
 public class AuditService {
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
+    @Value("${dcp.ecology.system-actor-id:00000000-0000-0000-0000-000000000001}")
+    private UUID systemActor;
 
     public AuditService(JdbcTemplate jdbc, ObjectMapper json) {
         this.jdbc = jdbc;
         this.json = json;
+    }
+
+    /** Записывает изменение от подтверждённого HTTP-актора либо фонового исполнителя. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordChange(String action, String resourceType, UUID resourceId, Object before, Object after) {
+        JsonNode oldState = before == null ? null : json.valueToTree(before);
+        JsonNode newState = after == null ? null : json.valueToTree(after);
+        if (java.util.Objects.equals(oldState, newState)) return;
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        EcologyCommandContext context;
+        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
+            if (auth == null || !(auth.getPrincipal() instanceof Jwt jwt)) throw invalid();
+            context = EcologyCommandContext.from(jwt, attributes.getRequest());
+        } else {
+            context = new EcologyCommandContext(systemActor, null, MDC.get("traceId"));
+        }
+        record(context.actorUserId(), action, resourceType, resourceId, oldState, newState, context.ip(), context.traceId());
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
