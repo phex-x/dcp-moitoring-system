@@ -164,6 +164,50 @@ class BackendCompletionIntegrationTest {
                 .getFirst().energyKwh()).isEqualByComparingTo("6");
     }
 
+    @Test void dashboardSeriesGroupsRealMeasurementsByHourAndDay() {
+        UUID center = UUID.randomUUID(), rack = UUID.randomUUID(), first = UUID.randomUUID(),
+                second = UUID.randomUUID(), source = UUID.randomUUID();
+        jdbc.update("INSERT INTO data_centers(id,code,name,status,created_at,updated_at) VALUES (?,'series','Series','ACTIVE',now(),now())", center);
+        jdbc.update("INSERT INTO racks(id,data_center_id,code,name,status,created_at,updated_at) VALUES (?,?,'series','Series','ACTIVE',now(),now())", rack, center);
+        jdbc.update("INSERT INTO servers(id,rack_id,hostname,asset_tag,status,created_at,updated_at) VALUES (?,?,'series-first','series-first','ACTIVE',now(),now())", first, rack);
+        jdbc.update("INSERT INTO servers(id,rack_id,hostname,asset_tag,status,created_at,updated_at) VALUES (?,?,'series-second','series-second','ACTIVE',now(),now())", second, rack);
+        jdbc.update("INSERT INTO measurement_sources(id,data_center_id,name,type,status) VALUES (?,?,'Series','SIMULATOR','ACTIVE')", source, center);
+        insertSeriesMeasurement(first, source, "2026-01-01T10:05:00Z", 100, 1);
+        insertSeriesMeasurement(first, source, "2026-01-01T10:25:00Z", 300, 2);
+        insertSeriesMeasurement(second, source, "2026-01-01T10:40:00Z", 50, 3);
+        insertSeriesMeasurement(first, source, "2026-01-01T11:15:00Z", 200, 4);
+        insertSeriesMeasurement(second, source, "2026-01-02T10:15:00Z", 80, 5);
+
+        var from = Instant.parse("2026-01-01T00:00:00Z");
+        var to = Instant.parse("2026-01-02T23:59:59Z");
+        var hourly = dashboard.getPowerEnergySeries(center, from, to,
+                com.bank.dcp.monitoring.dashboard.DashboardInterval.HOUR);
+        assertThat(hourly).hasSize(3);
+        assertSeriesPoint(hourly.get(0), "2026-01-01T10:00:00Z", "250", "6");
+        assertSeriesPoint(hourly.get(1), "2026-01-01T11:00:00Z", "200", "4");
+        assertSeriesPoint(hourly.get(2), "2026-01-02T10:00:00Z", "80", "5");
+
+        var daily = dashboard.getPowerEnergySeries(center, from, to,
+                com.bank.dcp.monitoring.dashboard.DashboardInterval.DAY);
+        assertThat(daily).hasSize(2);
+        assertSeriesPoint(daily.get(0), "2026-01-01T00:00:00Z", "250", "10");
+        assertSeriesPoint(daily.get(1), "2026-01-02T00:00:00Z", "80", "5");
+    }
+
+    private void insertSeriesMeasurement(UUID server, UUID source, String timestamp, int power, int energy) {
+        jdbc.update("""
+                INSERT INTO energy_measurements(id,server_id,source_id,measured_at,power_w,energy_interval_kwh,quality_status,created_at)
+                VALUES (?,?,?,?,?,?,'VALID',now())
+                """, UUID.randomUUID(), server, source, java.sql.Timestamp.from(Instant.parse(timestamp)), power, energy);
+    }
+
+    private void assertSeriesPoint(com.bank.dcp.monitoring.dashboard.dto.DashboardSeriesPointResponse point,
+                                   String timestamp, String power, String energy) {
+        assertThat(point.timestamp()).isEqualTo(Instant.parse(timestamp));
+        assertThat(point.powerW()).isEqualByComparingTo(power);
+        assertThat(point.energyKwh()).isEqualByComparingTo(energy);
+    }
+
     @Test void auditRecordsVerifiedActorBeforeAfterAndDisallowsUnauthorizedReaders() throws Exception {
         String body = mvc.perform(post("/api/v1/data-centers").header("Authorization", "Bearer ADMIN")
                         .header("X-Request-Id", "audit-test")

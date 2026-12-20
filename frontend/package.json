@@ -1,0 +1,30 @@
+{
+  "name": "dcp-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "node --experimental-strip-types --test src/shared/api.test.ts",
+    "test:e2e": "node tests/browser-smoke.mjs"
+  },
+  "dependencies": {
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "react-router-dom": "7.10.1",
+    "@mui/material": "7.3.5",
+    "@emotion/react": "11.14.0",
+    "@emotion/styled": "11.14.1",
+    "recharts": "3.5.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "typescript": "5.9.3",
+    "vite": "7.3.5",
+    "@types/node": "22.19.1",
+    "playwright": "1.60.0"
+  }
+}

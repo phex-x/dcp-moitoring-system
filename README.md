@@ -6,12 +6,13 @@
 
 | Модуль | Порт | Состояние |
 | --- | --- | --- |
+| `frontend` | 5173 | React SPA, dashboard, каталог, анализ, retention, аудит, администрирование |
 | `gateway/api-gateway` | 8080 | Маршрутизация Auth/Monitoring/Ecology, проверка JWT, CORS, очистка клиентских identity-заголовков |
 | `services/auth-service` | 8081 | Регистрация, login/refresh/logout, RS256 JWT, пользователи/роли, аудит, Redis rate limit |
 | `services/monitoring-service` | 8082 | CRUD инфраструктуры и аудит, идемпотентный импорт, CSV/HTTP/PostgreSQL/simulator, расписание, dashboard и Redis, JWT/RBAC |
 | `services/ecology-service` | 8083 | Каталог, демоинвентаризация, анализ метаданных и TEXT-содержимого, индекс, рекомендации, retention, аудит, Redis и расписание |
 
-React-клиент ещё не создан. Kafka доступна в Compose; публикация событий через транзакционный outbox включается параметром DCP_EVENTS_ENABLED. Полная карта оставшейся работы — в [плане продолжения](docs/implementation-status.md).
+React-клиент использует только API Gateway. Kafka доступна в Compose; публикация событий через транзакционный outbox включается параметром DCP_EVENTS_ENABLED. Полная карта оставшейся работы — в [плане продолжения](docs/implementation-status.md).
 
 ## Локальная инфраструктура
 
@@ -34,3 +35,5 @@ Health: `/actuator/health`. Контракты: [Auth/RBAC](docs/specs/auth-rbac
 [Инвентаризация, политики хранения и доставка через Kafka](docs/runbooks/ecology-inventory-retention.md).
 
 [Завершение backend: внешние источники телеметрии, кэш, аудит, расписания и наблюдаемость](docs/runbooks/backend-completion.md).
+
+[Запуск React-клиента и демонстрационные сценарии](docs/runbooks/react-frontend.md). Для локальной работы достаточно Node.js и `npm ci` / `npm run dev` в `frontend/`.
