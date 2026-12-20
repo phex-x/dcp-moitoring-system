@@ -65,7 +65,7 @@ class KafkaDeliveryIntegrationTest {
     @Autowired PlatformTransactionManager manager;
     @Autowired @Qualifier("eventsKafkaTemplate") KafkaTemplate<String,String> kafka;
     @BeforeEach void clear(){jdbc.execute("truncate event_inbox,monitoring_server_latest,ecology_outbox_events");}
-    private static Admin admin(){return Admin.create(Map.of("bootstrap.servers",broker.getBootstrapServers(),"default.api.timeout.ms",10000));}
+    private static Admin admin(){return Admin.create(Map.of("bootstrap.servers",broker.getBootstrapServers(),"default.api.timeout.ms",10000,"request.timeout.ms",10000));}
     private ObjectNode event(UUID eventId,UUID server,Instant measured){
         var e=json.createObjectNode();e.put("eventId",eventId.toString()).put("eventType",MeasurementReadModelService.TOPIC)
                 .put("eventVersion",1).put("occurredAt",Instant.now().toString()).put("producer","monitoring-service")
