@@ -80,6 +80,6 @@ public class EcologyExceptionHandler {
     private ResponseEntity<ProblemDetail> problem(HttpStatus status, String code, String message,
             HttpServletRequest request, List<Map<String, String>> details) {
         return ResponseEntity.status(status).contentType(MediaType.APPLICATION_PROBLEM_JSON)
-                .body(ProblemResponses.create(status, code, message, request.getHeader("X-Request-Id"), details));
+                .body(ProblemResponses.create(status, code, message, RequestTraceFilter.traceId(request), details));
     }
 }

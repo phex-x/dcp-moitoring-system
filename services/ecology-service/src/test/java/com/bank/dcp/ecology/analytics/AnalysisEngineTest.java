@@ -10,7 +10,7 @@ import static org.assertj.core.api.Assertions.*;
 
 class AnalysisEngineTest {
     private final ObjectMapper json=new ObjectMapper();
-    private final AnalysisService engine=new AnalysisService(new JdbcTemplate(),json);
+    private final AnalysisService engine=new AnalysisService(new JdbcTemplate(),json,null);
     private final Instant now=Instant.parse("2026-12-19T00:00:00Z");
     private JsonNode object(String id,Long size,String checksum,String parent,Integer version,String access,String retention)throws Exception {
         var o=json.createObjectNode();o.put("id",id);if(size==null)o.putNull("sizeBytes");else o.put("sizeBytes",size);

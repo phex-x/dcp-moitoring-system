@@ -1,8 +1,10 @@
 package com.bank.dcp.ecology.scoring;
 
 import com.bank.dcp.ecology.analytics.AnalysisService;
+import com.bank.dcp.ecology.audit.AuditService;
 import com.bank.dcp.ecology.analytics.AnalysisModels.AnalysisRequest;
 import com.bank.dcp.ecology.common.PageResponse;
+import com.bank.dcp.ecology.common.EcologyReadCache;
 import com.bank.dcp.ecology.common.exception.*;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -24,8 +26,10 @@ public class ScoringService {
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
     private final AnalysisService analysis;
-    public ScoringService(JdbcTemplate jdbc, ObjectMapper json, AnalysisService analysis) {
-        this.jdbc = jdbc; this.json = json; this.analysis = analysis;
+    private final AuditService audit;
+    private final EcologyReadCache cache;
+    public ScoringService(JdbcTemplate jdbc, ObjectMapper json, AnalysisService analysis, AuditService audit, EcologyReadCache cache) {
+        this.jdbc = jdbc; this.json = json; this.analysis = analysis; this.audit = audit; this.cache = cache;
     }
 
     @Transactional(isolation = Isolation.REPEATABLE_READ)
@@ -49,7 +53,7 @@ public class ScoringService {
         metric.put("periodEnd", request.periodEnd().toString());
         for (String field : List.of("methodVersion", "basis", "catalogAsOf", "totalBytes", "duplicateBytes", "staleBytes",
                 "expiredBytes", "reclaimableBytes", "duplicateRate", "staleRate", "expiredRate", "qualityScore", "qualityCoverage",
-                "totalRecords", "invalidRecordCount", "categoryBytes", "avgAgeDays", "maxAgeDays", "redundantCopyCount", "deduplicationFactor", "categoryDuplicateBytes")) metric.set(field, document.path(field).deepCopy());
+                "totalRecords", "invalidRecordCount", "emptyRecordCount", "anomalousRecordCount", "categoryBytes", "avgAgeDays", "maxAgeDays", "redundantCopyCount", "deduplicationFactor", "categoryDuplicateBytes")) metric.set(field, document.path(field).deepCopy());
         BigDecimal total = number(document, "totalBytes");
         BigDecimal before = previous == null ? null : number(previous, "totalBytes");
         put(metric, "growthBytes", total == null || before == null ? null : total.subtract(before));
@@ -68,7 +72,7 @@ public class ScoringService {
         ObjectNode index = calculateIndex(document, request.volumeBudgetBytes(), weights(request.weights()));
         index.put("id", UUID.randomUUID().toString()); index.put("snapshotId", snapshotId.toString());
         index.put("analysisRunId", run.id().toString()); put(index, "sourceId", request.sourceId());
-        index.put("calculatedAt", now.toString()); index.put("methodVersion", "metadata-v1");
+        index.put("calculatedAt", now.toString()); index.set("methodVersion", document.path("methodVersion"));
         metric.set("ecologyIndex", index.path("integralIndex"));
         jdbc.update("insert into ecology_metric_snapshots(id,analysis_run_id,source_id,created_at,document) values (?,?,?,?,?::jsonb)",
                 snapshotId, run.id(), request.sourceId(), java.sql.Timestamp.from(now), metric.toString());
@@ -103,6 +107,7 @@ public class ScoringService {
             jdbc.update("insert into recommendations(id,snapshot_id,object_id,status,created_at,document) values (?,?,?,'OPEN',?,?::jsonb)",
                     recommendationId, snapshotId, UUID.fromString(id), java.sql.Timestamp.from(now), recommendation.toString());
         }
+        audit.recordChange("ECOLOGY_RECALCULATED","METRIC_SNAPSHOT",snapshotId,previous,metric);
         return metric;
     }
 
@@ -131,8 +136,18 @@ public class ScoringService {
         result.set("weights", mapper.valueToTree(weights)); return result;
     }
 
-    @Transactional(readOnly = true)
-    public JsonNode current(UUID sourceId, String kind) { return latest(sourceId, kind, true); }
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public JsonNode current(UUID sourceId, String kind) {
+        String select = kindSelect(kind);
+        UUID version = jdbc.query("select id from ecology_metric_snapshots where source_id is not distinct from ?::uuid order by created_at desc,id desc limit 1",
+                (rs,row)->rs.getObject(1,UUID.class), sourceId).stream().findFirst().orElseThrow(ScoringService::missing);
+        return cache.get(kind + ":" + (sourceId == null ? "global" : sourceId) + ":" + version,
+                Duration.ofSeconds(300), () -> {
+                    JsonNode result = jdbc.query(select + " where m.id=?", (rs,row)->read(rs.getString(1)), version)
+                            .stream().findFirst().orElseThrow(ScoringService::missing);
+                    return kind.equals("metrics") ? publicMetrics(result) : result;
+                });
+    }
     private JsonNode latest(UUID scope, String kind, boolean required) {
         String select = kindSelect(kind);
         List<JsonNode> rows = jdbc.query(select + " where m.source_id is not distinct from ?::uuid order by m.created_at desc,m.id desc limit 1",
@@ -177,7 +192,9 @@ public class ScoringService {
         UUID id=UUID.randomUUID(); Instant now=Instant.now(); node.put("id",id.toString()); node.put("createdAt",now.toString());
         node.put("sourceReference",text(reference,1000)); node.put("validFrom",from.toString()); put(node,"validTo",to);
         node.put("active",true);
-        jdbc.update("insert into " + table + "(id,created_at,document) values (?,?,?::jsonb)",id,java.sql.Timestamp.from(now),node.toString()); return node;
+        jdbc.update("insert into " + table + "(id,created_at,document) values (?,?,?::jsonb)",id,java.sql.Timestamp.from(now),node.toString());
+        audit.recordChange(table.equals("storage_cost_profiles")?"COST_PROFILE_CREATED":"ENERGY_FACTOR_CREATED",table.equals("storage_cost_profiles")?"STORAGE_COST_PROFILE":"ENERGY_FACTOR",id,null,node);
+        return node;
     }
     @Transactional(readOnly=true)
     public PageResponse<JsonNode> costProfiles(int page,int size) { return profileList("storage_cost_profiles",page,size); }
@@ -199,8 +216,11 @@ public class ScoringService {
         List<JsonNode> found=jdbc.query("select document from recommendations where id=? for update",(rs,row)->read(rs.getString(1)),id);
         if(found.isEmpty()) throw missing(); ObjectNode result=(ObjectNode)found.getFirst();
         if(result.path("status").asText().equals("APPLIED")) return result;
+        JsonNode before=result.deepCopy();
         Instant now=Instant.now(); result.put("status","APPLIED"); result.put("resolvedAt",now.toString());
-        jdbc.update("update recommendations set status='APPLIED',resolved_at=?,document=?::jsonb where id=?",java.sql.Timestamp.from(now),result.toString(),id); return result;
+        jdbc.update("update recommendations set status='APPLIED',resolved_at=?,document=?::jsonb where id=?",java.sql.Timestamp.from(now),result.toString(),id);
+        audit.recordChange("RECOMMENDATION_APPLIED","RECOMMENDATION",id,before,result);
+        return result;
     }
     @Transactional(readOnly=true)
     public JsonNode report(UUID snapshotId) {
@@ -210,7 +230,7 @@ public class ScoringService {
         long total=jdbc.queryForObject("select count(*) from recommendations where snapshot_id=?",Long.class,snapshotId);
         long applied=jdbc.queryForObject("select count(*) from recommendations where snapshot_id=? and status='APPLIED'",Long.class,snapshotId);
         report.putObject("recommendationsSummary").put("total",total).put("open",total-applied).put("applied",applied);
-        report.putArray("limitations").add("Проверяются метаданные, а не содержимое данных")
+        report.putArray("limitations").add("Содержимое проверяется только у поддерживаемых демонстрационных TEXT-объектов")
                 .add("Энергия и стоимость — оценки по заданным коэффициентам и 30-дневному месяцу")
                 .add("Отметка применения рекомендации не выполняет удаление или архивирование"); return report;
     }
@@ -260,7 +280,7 @@ public class ScoringService {
     private JsonNode read(String value) { try{return json.reader().with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).readTree(value);}catch(Exception e){throw new IllegalStateException("Не удалось прочитать сохранённый снимок",e);} }
     private JsonNode publicMetrics(JsonNode document) {
         ObjectNode result=(ObjectNode)document.deepCopy();
-        for(String field:List.of("avgAgeDays","maxAgeDays","redundantCopyCount","deduplicationFactor","categoryDuplicateBytes"))
+        for(String field:List.of("avgAgeDays","maxAgeDays","redundantCopyCount","deduplicationFactor","categoryDuplicateBytes","emptyRecordCount","anomalousRecordCount"))
             if(!result.has(field))result.putNull(field);
         return result;
     }

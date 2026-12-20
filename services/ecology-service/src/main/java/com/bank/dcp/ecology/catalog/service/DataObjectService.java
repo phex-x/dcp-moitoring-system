@@ -6,6 +6,7 @@ import com.bank.dcp.ecology.catalog.dto.DataObjectPatchRequest;
 import com.bank.dcp.ecology.catalog.dto.DataObjectResponse;
 import com.bank.dcp.ecology.catalog.entity.DataObject;
 import com.bank.dcp.ecology.catalog.repository.DataObjectRepository;
+import com.bank.dcp.ecology.audit.AuditService;
 import com.bank.dcp.ecology.common.PageResponse;
 import com.bank.dcp.ecology.common.enums.DataObjectStatus;
 import com.bank.dcp.ecology.common.enums.DataSourceStatus;
@@ -29,7 +30,10 @@ public class DataObjectService {
     private final DataObjectRepository objects;
     private final DataSourceRepository sources;
 
-    public DataObjectService(DataObjectRepository objects, DataSourceRepository sources) {
+    private final AuditService audit;
+
+    public DataObjectService(DataObjectRepository objects, DataSourceRepository sources, AuditService audit) {
+        this.audit = audit;
         this.objects = objects;
         this.sources = sources;
     }
@@ -85,7 +89,9 @@ public class DataObjectService {
         object.setMetadata(request.metadata() == null ? null : new LinkedHashMap<>(request.metadata()));
         object.setStatus(DataObjectStatus.ACTIVE);
         validate(object);
-        return response(objects.saveAndFlush(object));
+        var result = response(objects.saveAndFlush(object));
+        audit.recordChange("DATA_OBJECT_CREATED", "DATA_OBJECT", result.id(), null, result);
+        return result;
     }
 
     @Transactional
@@ -93,6 +99,7 @@ public class DataObjectService {
         UUID sourceId = objects.findSourceIdById(id).orElseThrow(() -> notFound(id));
         lockSource(sourceId, true);
         var object = objects.findById(id).orElseThrow(() -> notFound(id));
+        var before = response(object);
         if (request.name() != null) object.setName(CatalogValidation.required(request.name(), 255, "name"));
         if (request.dataType() != null) object.setDataType(CatalogValidation.required(request.dataType(), 64, "dataType"));
         if (request.category() != null) object.setCategory(CatalogValidation.optional(request.category(), 100, "category"));
@@ -109,7 +116,10 @@ public class DataObjectService {
         if (request.metadata() != null) object.setMetadata(new LinkedHashMap<>(request.metadata()));
         if (request.status() != null) object.setStatus(request.status());
         validate(object);
-        return response(objects.saveAndFlush(object));
+        if (before.equals(response(object))) return before;
+        var result = response(objects.saveAndFlush(object));
+        audit.recordChange("DATA_OBJECT_UPDATED", "DATA_OBJECT", id, before, result);
+        return result;
     }
 
     @Transactional
@@ -118,8 +128,10 @@ public class DataObjectService {
         lockSource(sourceId, false);
         var object = objects.findById(id).orElseThrow(() -> notFound(id));
         if (object.getStatus() != DataObjectStatus.INACTIVE) {
+            var before = response(object);
             object.setStatus(DataObjectStatus.INACTIVE);
             objects.saveAndFlush(object);
+            audit.recordChange("DATA_OBJECT_DEACTIVATED", "DATA_OBJECT", id, before, response(object));
         }
     }
 
