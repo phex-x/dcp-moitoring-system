@@ -25,6 +25,7 @@
 | Redis | Кэш dashboard, текущих метрик/индекса и последних измерений, TTL, fallback на PostgreSQL |
 | Автоматизация | Opt-in цикл инвентаризации, анализа, пересчёта и retention с журналом и межпроцессной блокировкой |
 | Наблюдаемость | Prometheus во всех приложениях, Grafana dashboard, X-Request-Id и корреляция логов |
+| React SPA | Авторизация, dashboard, инфраструктура, измерения, источники, каталог, анализ, качество, индекс, рекомендации, retention, аудит, администрирование и сведения об авторе; адаптивная навигация с RBAC |
 
 Этап завершения Auth проверен независимым ревью: исправлены конкурентные изменения ADMIN и refresh, транзакции аудита, JWT, запуск Monitoring и CORS Gateway. Полный `clean verify`: 174 теста, 0 failures/errors/skipped. Подробности и границы проверки — [отчёт ревью](reviews/auth-rbac-completion.md). Контракт — [auth-rbac-completion.md](specs/auth-rbac-completion.md), запуск — [инструкция](runbooks/auth-monitoring-local.md).
 
@@ -36,11 +37,12 @@
 
 Этап анализа Ecology завершён независимым QA: полный Java 21 / Docker `clean verify` — **589 тестов, 0 failures/errors/skipped** (Auth 29, Monitoring 99, Ecology 210, Gateway 251). Проверены численные результаты, неизменяемость снимков, откат пересчёта, миграции и роли всех 24 новых операций на обеих границах. Исправлены обработка неактивного профиля, точность decimal и округление оценок экономии. Подробности и границы проверки — [отчёт QA](reviews/ecology-analysis.md).
 
+React-клиент следует [контракту](specs/react-frontend.md). TypeScript/Vite, 4 теста API-клиента, Chromium smoke 18 экранов и пяти ролей прошли; исправление SQL-графиков подтверждено 123 тестами Monitoring. [Отчёт ревью](reviews/react-frontend.md) и [инструкция](runbooks/react-frontend.md).
+
 ## Оставшаяся работа
 
 | Этап | Результат и зависимости |
 | --- | --- |
-| React | Клиент ещё не создан: login, infrastructure, measurements/charts, catalog/analysis/retention/audit/admin |
 | Демонстрационный стенд | Повторяемый seed, запуск приложений с инфраструктурой, резервное копирование/восстановление с checksum, демонстрация сквозного сценария |
 
 PR №16 завершил Kafka, демоинвентаризацию, retention и блокеры Monitoring/dashboard/метрик. Полный Java 21 / Docker `clean verify` на этом этапе — **806 тестов, 0 failures/errors/skipped**. [Отчёт ревью](reviews/ecology-inventory-retention.md) и [инструкция запуска](runbooks/ecology-inventory-retention.md).
@@ -52,6 +54,6 @@ PR №16 завершил Kafka, демоинвентаризацию, retention
 - Конфликт PDF `/api/v1/sources` разрешён контрактом каталога: Monitoring сохраняет этот путь, Ecology использует `/api/v1/ecology/sources` и `/api/v1/ecology/data-objects`.
 - Реальные dashboard endpoints имеют вид `/dashboard/data-centers/{id}/summary`, `/power-energy-series`, `/server-status`, `/top-servers`; PDF перечисляет overview/power/energy/server-health. Текущие пути описаны в [API dashboard](api/monitoring-dashboard.md); менять их при завершении Auth не требуется.
 - В проекте Java 21 / Spring Boot 3.5.16 / PostgreSQL 17 / Kafka 4.1.1. В PDF предлагаются более новые версии; обновление стека следует оформлять отдельной задачей с проверкой совместимости.
-- Полный сквозной сценарий с React и backup/restore остаётся на итоговую демонстрацию. Инвентаризация и retention используют управляемый демоисточник.
+- Полный сквозной сценарий с backup/restore остаётся на итоговую демонстрацию. Инвентаризация и retention используют управляемый демоисточник.
 
 Анализ ограничен 5000 объектами; неизвестные входные величины дают null. Сортировка qualityScore доступна для результатов конкретного запуска `/quality/results`. Контракт — [ecology-analysis.md](specs/ecology-analysis.md), примеры — [инструкция запуска](runbooks/ecology-analysis.md).
