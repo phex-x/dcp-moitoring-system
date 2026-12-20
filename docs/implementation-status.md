@@ -45,7 +45,7 @@
 
 PR №16 завершил Kafka, демоинвентаризацию, retention и блокеры Monitoring/dashboard/метрик. Полный Java 21 / Docker `clean verify` на этом этапе — **806 тестов, 0 failures/errors/skipped**. [Отчёт ревью](reviews/ecology-inventory-retention.md) и [инструкция запуска](runbooks/ecology-inventory-retention.md).
 
-Оставшиеся обязательные backend-задачи из отчёта закрыты в согласованном объёме. [Контракт](specs/backend-completion.md), [запуск и проверка](runbooks/backend-completion.md). CI выполняется отдельной задачей девопса. Внешние адаптеры содержимого за пределами управляемого демоисточника, нагрузочные и итоговые сквозные проверки относятся к следующим этапам.
+Оставшиеся обязательные backend-задачи из отчёта закрыты в согласованном объёме. Итоговый `clean verify` на Java 21 / Docker — **823 теста, 0 failures/errors/skipped**, четыре цели Prometheus UP. [Отчёт ревью](reviews/backend-completion.md). [Контракт](specs/backend-completion.md), [запуск и проверка](runbooks/backend-completion.md). CI выполняется отдельной задачей девопса. Внешние адаптеры содержимого за пределами управляемого демоисточника, нагрузочные и итоговые сквозные проверки относятся к следующим этапам.
 
 ## Расхождения, которые нельзя решать молча
 
