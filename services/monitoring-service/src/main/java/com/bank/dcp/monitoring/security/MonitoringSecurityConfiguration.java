@@ -1,6 +1,9 @@
 package com.bank.dcp.monitoring.security;
 
 import java.io.IOException;
+import jakarta.servlet.http.HttpServletRequest;
+import com.bank.dcp.monitoring.common.MonitoringProblems;
+import org.springframework.http.HttpStatus;
 import java.security.interfaces.RSAPublicKey;
 import java.time.Instant;
 import java.time.Duration;
@@ -134,36 +137,28 @@ public class MonitoringSecurityConfiguration {
     }
 
     private AuthenticationEntryPoint problemAuthenticationEntryPoint(ObjectMapper objectMapper) {
-        return (request, response, exception) -> writeProblem(objectMapper, response,
-                HttpServletResponse.SC_UNAUTHORIZED, "AUTHENTICATION_ERROR", "Authentication required",
-                request.getHeader("X-Request-Id"));
+        return (request, response, exception) -> writeProblem(objectMapper, request, response,
+                HttpServletResponse.SC_UNAUTHORIZED, "AUTHENTICATION_ERROR", "Требуется аутентификация");
     }
 
     private AccessDeniedHandler problemAccessDeniedHandler(ObjectMapper objectMapper) {
         return (request, response, exception) -> {
-            if (request.getHeader("Authorization") == null) {
-                new BearerTokenAuthenticationEntryPoint().commence(request, response,
-                        new org.springframework.security.authentication.InsufficientAuthenticationException("Authentication required"));
-                return;
-            }
-            writeProblem(objectMapper, response, HttpServletResponse.SC_FORBIDDEN,
-                    "AUTHORIZATION_ERROR", "Access denied", request.getHeader("X-Request-Id"));
+            boolean anonymous = request.getHeader("Authorization") == null;
+            writeProblem(objectMapper, request, response,
+                    anonymous ? HttpServletResponse.SC_UNAUTHORIZED : HttpServletResponse.SC_FORBIDDEN,
+                    anonymous ? "AUTHENTICATION_ERROR" : "AUTHORIZATION_ERROR",
+                    anonymous ? "Требуется аутентификация" : "Недостаточно прав");
         };
     }
 
-    private void writeProblem(ObjectMapper objectMapper, HttpServletResponse response,
-                              int status, String code, String message, String requestId) throws IOException {
+    private void writeProblem(ObjectMapper objectMapper, HttpServletRequest request, HttpServletResponse response,
+                              int status, String code, String message) throws IOException {
         response.setStatus(status);
         response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-        objectMapper.writeValue(response.getOutputStream(), Map.of(
-                "type", "about:blank",
-                "title", status == HttpServletResponse.SC_UNAUTHORIZED ? "Unauthorized" : "Forbidden",
-                "status", status,
-                "code", code,
-                "message", message,
-                "traceId", requestId == null || requestId.isBlank() ? UUID.randomUUID().toString() : requestId,
-                "timestamp", Instant.now().toString(),
-                "details", List.of()));
+        if (status == HttpServletResponse.SC_UNAUTHORIZED) response.setHeader("WWW-Authenticate", "Bearer");
+        var problem = MonitoringProblems.create(request, HttpStatus.valueOf(status), code, message, List.of());
+        response.setHeader("X-Request-Id", String.valueOf(problem.getProperties().get("traceId")));
+        objectMapper.writeValue(response.getOutputStream(), problem);
     }
 
     private RSAPublicKey readPublicKey(Resource resource) {

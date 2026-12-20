@@ -30,11 +30,13 @@ public class CollectorSyncService {
     private final TelemetryCollector collector;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
+    private final com.bank.dcp.monitoring.kafka.MeasurementEventOutbox eventOutbox;
 
     public CollectorSyncService(MeasurementSourceRepository sources, CollectorJobRepository jobs,
             EnergyMeasurementRepository measurements, CollectorJobMapper jobMapper,
             MeasurementSourceMapper sourceMapper, TelemetryCollector collector, JdbcTemplate jdbc,
-            PlatformTransactionManager manager) {
+            PlatformTransactionManager manager, com.bank.dcp.monitoring.kafka.MeasurementEventOutbox eventOutbox) {
+        this.eventOutbox=eventOutbox;
         this.sources=sources; this.jobs=jobs; this.measurements=measurements;
         this.jobMapper=jobMapper; this.sourceMapper=sourceMapper; this.collector=collector; this.jdbc=jdbc;
         transaction=new TransactionTemplate(manager);
@@ -74,7 +76,7 @@ public class CollectorSyncService {
                     sourceMapper.recordSyncFailure(source, Instant.now(), "Collector failed");
                     return jobMapper.toResponse(jobs.saveAndFlush(job));
                 }
-                measurements.saveAllAndFlush(collected);
+                measurements.saveAllAndFlush(collected).forEach(eventOutbox::enqueue);
                 jobMapper.markSucceeded(job, Instant.now(), collected.size());
                 sourceMapper.recordSyncSuccess(source, Instant.now());
                 return jobMapper.toResponse(jobs.saveAndFlush(job));

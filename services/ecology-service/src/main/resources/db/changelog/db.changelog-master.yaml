@@ -32,3 +32,36 @@ databaseChangeLog:
         - sqlFile:
             path: sql/rollback/003-scoring.sql
             relativeToChangelogFile: true
+  - changeSet:
+      id: 004-inventory
+      author: dcp
+      changes:
+        - sqlFile:
+            path: sql/migration/004-inventory.sql
+            relativeToChangelogFile: true
+      rollback:
+        - sqlFile:
+            path: sql/rollback/004-inventory.sql
+            relativeToChangelogFile: true
+  - changeSet:
+      id: 005-retention-audit
+      author: dcp
+      changes:
+        - sqlFile:
+            path: sql/migration/005-retention-audit.sql
+            relativeToChangelogFile: true
+      rollback:
+        - sqlFile:
+            path: sql/rollback/005-retention-audit.sql
+            relativeToChangelogFile: true
+  - changeSet:
+      id: 006-events
+      author: dcp
+      changes:
+        - sqlFile:
+            path: sql/migration/006-events.sql
+            relativeToChangelogFile: true
+      rollback:
+        - sqlFile:
+            path: sql/rollback/006-events.sql
+            relativeToChangelogFile: true
