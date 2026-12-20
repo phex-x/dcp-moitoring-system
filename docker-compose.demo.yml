@@ -1,0 +1,196 @@
+name: dcp-demo
+
+x-backend: &backend
+  image: dcp-demo-backend:local
+  build:
+    context: .
+  restart: unless-stopped
+
+x-java-env: &java-env
+  JAVA_TOOL_OPTIONS: -Xmx320m
+  AUTH_JWT_PUBLIC_KEY_FILE: file:/keys/public/auth-jwt-public.pem
+
+x-data-env: &data-env
+  <<: *java-env
+  POSTGRES_USER: ${POSTGRES_USER:-dcp}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dcp_local}
+  REDIS_HOST: redis
+  KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+  DCP_EVENTS_ENABLED: "true"
+  DCP_CACHE_ENABLED: "true"
+
+x-health: &health
+  interval: 5s
+  timeout: 3s
+  retries: 40
+  start_period: 30s
+
+x-data-dependencies: &data-dependencies
+  postgres:
+    condition: service_healthy
+  redis:
+    condition: service_healthy
+  kafka:
+    condition: service_healthy
+  keys:
+    condition: service_completed_successfully
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-dcp}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dcp_local}
+      POSTGRES_DB: postgres
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infrastructure/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER}"']
+      <<: *health
+
+  redis:
+    image: redis:8-alpine
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      <<: *health
+
+  kafka:
+    image: apache/kafka:4.1.1
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx256m
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: [CMD, /opt/kafka/bin/kafka-broker-api-versions.sh, --bootstrap-server, kafka:9092]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 30s
+
+  keys:
+    <<: *backend
+    restart: "no"
+    user: root
+    entrypoint: [sh, /app/init-keys.sh]
+    command: []
+    volumes:
+      - jwt_private:/keys/private
+      - jwt_public:/keys/public
+
+  auth:
+    <<: *backend
+    command: [/app/auth.jar]
+    environment:
+      <<: *java-env
+      POSTGRES_USER: ${POSTGRES_USER:-dcp}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dcp_local}
+      AUTH_DB_URL: jdbc:postgresql://postgres:5432/auth_db
+      REDIS_HOST: redis
+      AUTH_JWT_PRIVATE_KEY_FILE: file:/keys/private/auth-jwt-private.pem
+      AUTH_BOOTSTRAP_ADMIN_USERNAME: admin
+      AUTH_BOOTSTRAP_ADMIN_EMAIL: admin@example.test
+      AUTH_BOOTSTRAP_ADMIN_PASSWORD: ${DEMO_PASSWORD:-DemoAdmin2026!}
+      AUTH_BOOTSTRAP_ADMIN_FIRST_NAME: Demo
+      AUTH_BOOTSTRAP_ADMIN_LAST_NAME: Admin
+      AUTH_RATE_LIMIT_LOGIN: 30
+    volumes:
+      - jwt_private:/keys/private:ro
+      - jwt_public:/keys/public:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      keys:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, curl, -fsS, http://localhost:8081/actuator/health]
+      <<: *health
+
+  monitoring:
+    <<: *backend
+    command: [/app/monitoring.jar]
+    environment:
+      <<: *data-env
+      MONITORING_DB_URL: jdbc:postgresql://postgres:5432/monitoring_db
+    volumes:
+      - jwt_public:/keys/public:ro
+    depends_on: *data-dependencies
+    healthcheck:
+      test: [CMD, curl, -fsS, http://localhost:8082/actuator/health]
+      <<: *health
+
+  ecology:
+    <<: *backend
+    command: [/app/ecology.jar]
+    environment:
+      <<: *data-env
+      ECOLOGY_DB_URL: jdbc:postgresql://postgres:5432/ecology_db
+    volumes:
+      - jwt_public:/keys/public:ro
+    depends_on: *data-dependencies
+    healthcheck:
+      test: [CMD, curl, -fsS, http://localhost:8083/actuator/health]
+      <<: *health
+
+  gateway:
+    <<: *backend
+    command: [/app/gateway.jar]
+    environment:
+      <<: *java-env
+      AUTH_SERVICE_URI: http://auth:8081
+      MONITORING_SERVICE_URI: http://monitoring:8082
+      ECOLOGY_SERVICE_URI: http://ecology:8083
+      FRONTEND_ORIGIN: http://localhost:${DEMO_PORT:-5173}
+    volumes:
+      - jwt_public:/keys/public:ro
+    depends_on:
+      auth:
+        condition: service_healthy
+      monitoring:
+        condition: service_healthy
+      ecology:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, curl, -fsS, http://localhost:8080/actuator/health]
+      <<: *health
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${DEMO_PORT:-5173}:80"
+    depends_on:
+      gateway:
+        condition: service_healthy
+
+  seed:
+    build: ./infrastructure/demo
+    environment:
+      DEMO_USERNAME: admin
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-DemoAdmin2026!}
+      GATEWAY_URL: http://gateway:8080
+    depends_on:
+      gateway:
+        condition: service_healthy
+    restart: "no"
+
+volumes:
+  postgres_data:
+  kafka_data:
+  jwt_private:
+  jwt_public:

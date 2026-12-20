@@ -1,0 +1,12 @@
+.git
+**/target
+**/node_modules
+**/dist
+frontend
+.agents
+.codex
+.env
+.env.*
+**/.DS_Store
+*.pdf
+docs
