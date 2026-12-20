@@ -12,15 +12,19 @@
 | Auth | 14 endpoints, пользователи и роли, Argon2id, RS256 JWT, refresh rotation, bootstrap ADMIN, аудит, Redis rate limit |
 | Безопасность | Gateway проверяет JWT и очищает identity/IP-заголовки; Monitoring и Ecology самостоятельно проверяют JWT и RBAC |
 | Monitoring | Liquibase/JPA, CRUD ЦОД/стоек/серверов/источников, статусы, валидация, фильтрация/пагинация, одиночный и bulk импорт, временные ряды |
-| Сбор | Simulator, ручные test/sync, opt-in расписание с persisted интервалами, распределённая защита sync, журнал collector jobs |
+| Сбор | Simulator, CSV, HTTP API и PostgreSQL, ручные test/sync, opt-in расписание, распределённая защита sync, повторный импорт без дублей, журнал collector jobs |
 | Импорт и агрегаты | Опциональный Idempotency-Key с атомарным replay одиночного/bulk импорта; SQL count/MIN/MAX/AVG мощности и сумма энергии по фильтрам |
-| Dashboard | Сводка ЦОД, power/energy series, server-status; PUE при явно переданной facility energy |
+| Dashboard | Сводка ЦОД, power/energy series, server-status, top servers по энергопотреблению; PUE при явно переданной facility energy |
 | OpenAPI | Ручные YAML, локальный Swagger UI и JSON/YAML всех модулей; Gateway объединяет выбор документации сервисов |
 | Каталог Ecology | Liquibase/JPA, ручной CRUD источников и объектов, фильтры/сортировка/пагинация, soft delete, JWT/RBAC, отдельный namespace `/api/v1/ecology` |
-| Анализ Ecology | Ручные запуски анализа метаданных: дубликаты по существующему checksum, группы версий, устаревшие данные и профили качества; неизменяемые снимки и история |
+| Анализ Ecology | Анализ метаданных и доступного TEXT payload демоисточника, дубликаты, группы версий, устаревшие данные, профили качества, счётчики дефектов; неизменяемые снимки и история |
 | Индекс и рекомендации | Четыре компонента индекса, явные веса и коэффициенты, оценки стоимости/энергии, рекомендации и отчёт; apply фиксирует отметку без изменения каталога |
 | Инвентаризация и хранение | Сканирование управляемого демоисточника, согласование, архивирование и удаление содержимого, журнал действий |
 | Kafka | Транзакционный outbox измерений и инвентаризации, обработка повторов, последнее измерение сервера и DLT |
+| Аудит | Журналы Auth, Monitoring и Ecology с RBAC, актором и состояниями до/после изменения |
+| Redis | Кэш dashboard, текущих метрик/индекса и последних измерений, TTL, fallback на PostgreSQL |
+| Автоматизация | Opt-in цикл инвентаризации, анализа, пересчёта и retention с журналом и межпроцессной блокировкой |
+| Наблюдаемость | Prometheus во всех приложениях, Grafana dashboard, X-Request-Id и корреляция логов |
 
 Этап завершения Auth проверен независимым ревью: исправлены конкурентные изменения ADMIN и refresh, транзакции аудита, JWT, запуск Monitoring и CORS Gateway. Полный `clean verify`: 174 теста, 0 failures/errors/skipped. Подробности и границы проверки — [отчёт ревью](reviews/auth-rbac-completion.md). Контракт — [auth-rbac-completion.md](specs/auth-rbac-completion.md), запуск — [инструкция](runbooks/auth-monitoring-local.md).
 
@@ -38,16 +42,15 @@
 | --- | --- |
 | React | Клиент ещё не создан: login, infrastructure, measurements/charts, catalog/analysis/retention/audit/admin |
 | Демонстрационный стенд | Повторяемый seed, запуск приложений с инфраструктурой, резервное копирование/восстановление с checksum, демонстрация сквозного сценария |
-| Backend | Аудит CRUD, Redis cache, расписание Ecology, observability, content quality, дополнительные адаптеры телеметрии и агрегаты — [контракт завершения](specs/backend-completion.md) |
 
 PR №16 завершил Kafka, демоинвентаризацию, retention и блокеры Monitoring/dashboard/метрик. Полный Java 21 / Docker `clean verify` на этом этапе — **806 тестов, 0 failures/errors/skipped**. [Отчёт ревью](reviews/ecology-inventory-retention.md) и [инструкция запуска](runbooks/ecology-inventory-retention.md).
 
-CI выполняется отдельной задачей девопса. Реальные внешние inventory connectors, нагрузочные и сквозные проверки относятся к следующим этапам.
+Оставшиеся обязательные backend-задачи из отчёта закрыты в согласованном объёме. [Контракт](specs/backend-completion.md), [запуск и проверка](runbooks/backend-completion.md). CI выполняется отдельной задачей девопса. Внешние адаптеры содержимого за пределами управляемого демоисточника, нагрузочные и итоговые сквозные проверки относятся к следующим этапам.
 
 ## Расхождения, которые нельзя решать молча
 
 - Конфликт PDF `/api/v1/sources` разрешён контрактом каталога: Monitoring сохраняет этот путь, Ecology использует `/api/v1/ecology/sources` и `/api/v1/ecology/data-objects`.
-- Реальные dashboard endpoints имеют вид `/dashboard/data-centers/{id}/summary`, `/power-energy-series`, `/server-status`; PDF перечисляет overview/power/energy/server-health. Текущие пути описаны в [API dashboard](api/monitoring-dashboard.md); менять их при завершении Auth не требуется.
+- Реальные dashboard endpoints имеют вид `/dashboard/data-centers/{id}/summary`, `/power-energy-series`, `/server-status`, `/top-servers`; PDF перечисляет overview/power/energy/server-health. Текущие пути описаны в [API dashboard](api/monitoring-dashboard.md); менять их при завершении Auth не требуется.
 - В проекте Java 21 / Spring Boot 3.5.16 / PostgreSQL 17 / Kafka 4.1.1. В PDF предлагаются более новые версии; обновление стека следует оформлять отдельной задачей с проверкой совместимости.
 - Полный сквозной сценарий с React и backup/restore остаётся на итоговую демонстрацию. Инвентаризация и retention используют управляемый демоисточник.
 
