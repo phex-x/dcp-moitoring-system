@@ -129,7 +129,7 @@ class MonitoringApplicationIntegrationTest {
                 if (method.equals("get")) assertThat(operation.has("requestBody")).isFalse();
             }
         }
-        assertThat(operations).isEqualTo(32);
+        assertThat(operations).isEqualTo(34);
         var list = paths.path("/api/v1/measurements").path("get");
         var names = new java.util.ArrayList<String>();
         list.path("parameters").forEach(parameter -> names.add(parameter.path("name").asText()));

@@ -14,6 +14,7 @@ import com.bank.dcp.monitoring.server.entity.Server;
 import com.bank.dcp.monitoring.server.mapper.ServerMapper;
 import com.bank.dcp.monitoring.server.repository.ServerRepository;
 import lombok.RequiredArgsConstructor;
+import com.bank.dcp.monitoring.audit.MonitoringAuditService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -26,6 +27,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ServerService {
+    private final MonitoringAuditService audit;
     private final ServerRepository repository;
     private final RackRepository rackRepository;
     private final ServerMapper mapper;
@@ -54,12 +56,16 @@ public class ServerService {
         Server server = mapper.toEntity(request, rack);
         Server savedServer = repository.saveAndFlush(server);
 
-        return mapper.toResponse(savedServer);
+        var response = mapper.toResponse(savedServer);
+        audit.append("CREATE", "SERVER", savedServer.getId(), null, response);
+        return response;
     }
 
     @Transactional
     public ServerResponse patch(UUID id, ServerPatchRequest request) {
-        Server server = getServerById(id);
+        Server server = repository.findForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException(Constants.ResourceNames.SERVER, id));
+        var before = mapper.toResponse(server);
         if (Objects.nonNull(request.status()) && !server.getStatus().canTransitionTo(request.status())) {
             throw new BusinessRuleViolationException(Constants.Messages.INVALID_INFRASTRUCTURE_STATUS_TRANSITION);
         }
@@ -69,17 +75,22 @@ public class ServerService {
         mapper.patch(request, rack, server);
 
         Server savedServer = repository.saveAndFlush(server);
-        return mapper.toResponse(savedServer);
+        var response = mapper.toResponse(savedServer);
+        audit.append("PATCH", "SERVER", id, before, response);
+        return response;
     }
 
     @Transactional
     public void deactivate(UUID id) {
-        Server server = getServerById(id);
+        Server server = repository.findForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException(Constants.ResourceNames.SERVER, id));
+        var before = mapper.toResponse(server);
         if (!server.getStatus().canTransitionTo(InfrastructureStatus.INACTIVE)) {
             throw new BusinessRuleViolationException(Constants.Messages.DECOMMISSIONED_INFRASTRUCTURE_DEACTIVATION);
         }
         mapper.deactivate(server);
         repository.saveAndFlush(server);
+        audit.append("DEACTIVATE", "SERVER", id, before, mapper.toResponse(server));
     }
 
     private Server getServerById(UUID id) {

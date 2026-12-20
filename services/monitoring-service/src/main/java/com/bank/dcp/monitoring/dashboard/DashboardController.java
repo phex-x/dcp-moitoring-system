@@ -61,4 +61,10 @@ public class DashboardController {
     public DashboardServerStatusResponse getDataCenterServerStatus(@PathVariable UUID dataCenterId) {
         return dashboardService.getServerStatus(dataCenterId);
     }
+    @GetMapping("/data-centers/{dataCenterId}/top-servers")
+    public List<com.bank.dcp.monitoring.dashboard.dto.TopServerResponse> getTopServers(
+            @PathVariable UUID dataCenterId, @RequestParam Instant from, @RequestParam Instant to,
+            @RequestParam(defaultValue = "10") int limit) {
+        return dashboardService.getTopServers(dataCenterId, from, to, limit);
+    }
 }

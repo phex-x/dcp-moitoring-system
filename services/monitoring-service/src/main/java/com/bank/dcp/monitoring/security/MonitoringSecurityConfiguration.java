@@ -85,7 +85,8 @@ public class MonitoringSecurityConfiguration {
             HttpSecurity http,
             JwtAuthenticationConverter jwtAuthenticationConverter,
             ObjectMapper objectMapper,
-            @Value("${docs.enabled:true}") boolean docsEnabled) throws Exception {
+            @Value("${docs.enabled:true}") boolean docsEnabled,
+            @Value("${dcp-backend.prometheus-enabled:false}") boolean prometheusEnabled) throws Exception {
         AuthenticationEntryPoint authenticationEntryPoint = problemAuthenticationEntryPoint(objectMapper);
         AccessDeniedHandler accessDeniedHandler = problemAccessDeniedHandler(objectMapper);
 
@@ -93,6 +94,10 @@ public class MonitoringSecurityConfiguration {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/info").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/actuator/prometheus")
+                        .access((authentication, context) -> new org.springframework.security.authorization.AuthorizationDecision(prometheusEnabled))
+                        .requestMatchers(HttpMethod.GET, "/api/v1/monitoring/audit/events")
+                        .hasAnyRole("ADMIN", "AUDITOR")
                         .requestMatchers(HttpMethod.GET, "/swagger-ui.html", "/swagger-ui/**",
                                 "/v3/api-docs", "/v3/api-docs.yaml", "/v3/api-docs/swagger-config")
                         .access((authentication, context) -> new org.springframework.security.authorization.AuthorizationDecision(

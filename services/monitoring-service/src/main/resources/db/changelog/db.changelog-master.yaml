@@ -55,3 +55,15 @@ databaseChangeLog:
         - sqlFile:
             path: sql/rollback/004-outbox.sql
             relativeToChangelogFile: true
+  - changeSet:
+      id: 005-monitoring-audit-cache
+      author: dcp
+      changes:
+        - sqlFile:
+            path: sql/migration/005-monitoring-audit-cache.sql
+            relativeToChangelogFile: true
+            splitStatements: false
+      rollback:
+        - sqlFile:
+            path: sql/rollback/005-monitoring-audit-cache.sql
+            relativeToChangelogFile: true
