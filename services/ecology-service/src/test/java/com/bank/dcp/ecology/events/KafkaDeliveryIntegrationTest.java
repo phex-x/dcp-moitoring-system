@@ -101,12 +101,19 @@ class KafkaDeliveryIntegrationTest {
     }
     @Test @Order(2) void poisonAndUnsupportedVersionReachRealDltWithoutInboxWrites() throws Exception {
         String poison="{not-json";UUID invalid=UUID.randomUUID();var version=event(invalid,UUID.randomUUID(),Instant.now());version.put("eventVersion",2);
-        kafka.send(MeasurementReadModelService.TOPIC,"invalid",poison).get(10,TimeUnit.SECONDS);send(version);
+        // Both values narrow to int 1; neither is version 1 and neither may reach the inbox.
+        var positiveOverflow=event(UUID.randomUUID(),UUID.randomUUID(),Instant.now());positiveOverflow.put("eventVersion",4294967297L);
+        var negativeOverflow=event(UUID.randomUUID(),UUID.randomUUID(),Instant.now());negativeOverflow.put("eventVersion",-4294967295L);
+        kafka.send(MeasurementReadModelService.TOPIC,"invalid",poison).get(10,TimeUnit.SECONDS);
+        send(version);send(positiveOverflow);send(negativeOverflow);
         try(var consumer=dltConsumer()){
             Set<String> values=new HashSet<>();
-            await(()->{consumer.poll(Duration.ofMillis(200)).forEach(r->values.add(r.value()));return values.contains(poison)&&values.contains(version.toString());});
+            await(()->{consumer.poll(Duration.ofMillis(200)).forEach(r->values.add(r.value()));
+                return values.containsAll(List.of(poison,version.toString(),positiveOverflow.toString(),negativeOverflow.toString()));});
         }
-        assertThat(inbox(invalid)).isZero();
+        for(var rejected:List.of(version,positiveOverflow,negativeOverflow))
+            assertThat(inbox(UUID.fromString(rejected.path("eventId").asText()))).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from monitoring_server_latest",Long.class)).isZero();
         var valid=event(UUID.randomUUID(),UUID.randomUUID(),Instant.now());send(valid);
         await(()->inbox(UUID.fromString(valid.path("eventId").asText()))==1);
     }

@@ -24,7 +24,8 @@ public class MeasurementReadModelService {
     public void accept(String value) {
         JsonNode envelope=parse(value); JsonNode payload=envelope.path("payload");
         if(!envelope.isObject()||!TOPIC.equals(envelope.path("eventType").asText())
-                ||!envelope.path("eventVersion").isIntegralNumber()||envelope.path("eventVersion").intValue()!=1
+                ||!envelope.path("eventVersion").isIntegralNumber()||!envelope.path("eventVersion").canConvertToInt()
+                ||envelope.path("eventVersion").intValue()!=1
                 ||!"monitoring-service".equals(envelope.path("producer").asText())||!payload.isObject())throw invalid();
         UUID eventId=id(envelope,"eventId");time(envelope,"occurredAt");
         if(!envelope.path("correlationId").isTextual()||!envelope.path("correlationId").asText().matches("[A-Za-z0-9._:-]{1,128}"))throw invalid();
