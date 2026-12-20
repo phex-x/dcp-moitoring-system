@@ -20,3 +20,8 @@ test('403 never refreshes and preserves traceId; pages and no-content work',asyn
  globalThis.fetch=async(input)=>{const path=String(input);if(path.endsWith('/login'))return json(pair(1));if(path.endsWith('/refresh')){refreshes++;return json(pair(2));}if(path.endsWith('/logout')||path.endsWith('/empty'))return new Response(null,{status:204});return json({detail:'Forbidden',code:'FORBIDDEN',traceId:'trace-test'},403);};
  try{await loginSession('operator','password');await assert.rejects(api('/api/v1/forbidden'),err=>err instanceof ApiError&&err.status===403&&err.traceId==='trace-test');assert.equal(refreshes,0);assert.equal(await api('/api/v1/empty'),undefined);assert.deepEqual(normalizePage({content:[1],number:2,size:20,totalElements:41,totalPages:3}),{items:[1],page:2,size:20,totalElements:41,totalPages:3});await logoutSession();}finally{globalThis.fetch=original;}
 });
+test('failed rotation clears the local session and surfaces the original 401',async()=>{
+ const original=globalThis.fetch;let refreshes=0;
+ globalThis.fetch=async input=>{const path=String(input);if(path.endsWith('/login'))return json(pair(1));if(path.endsWith('/refresh'))refreshes++;return json({detail:'Expired'},401);};
+ try{await loginSession('operator','password');await assert.rejects(api('/api/v1/test'),err=>err instanceof ApiError&&err.status===401);assert.equal(getSession(),null);assert.equal(refreshes,1);await assert.rejects(api('/api/v1/test'));assert.equal(refreshes,1);}finally{globalThis.fetch=original;}
+});
