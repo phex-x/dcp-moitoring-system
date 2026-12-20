@@ -1,6 +1,6 @@
 # Состояние реализации и продолжение проекта
 
-Обновлено 19 декабря 2026 года по текущей реализации Auth, Monitoring, ручного OpenAPI, каталога и анализа Ecology. Наличие кода не означает готовность всего MVP из ТЗ.
+Обновлено 20 декабря 2026 года по текущей реализации Auth, Monitoring, ручного OpenAPI, каталога и анализа Ecology. Наличие кода не означает готовность всего MVP из ТЗ.
 
 ## Реализовано
 
@@ -17,6 +17,8 @@
 | Каталог Ecology | Liquibase/JPA, ручной CRUD источников и объектов, фильтры/сортировка/пагинация, soft delete, JWT/RBAC, отдельный namespace `/api/v1/ecology` |
 | Анализ Ecology | Ручные запуски анализа метаданных: дубликаты по существующему checksum, группы версий, устаревшие данные и профили качества; неизменяемые снимки и история |
 | Индекс и рекомендации | Четыре компонента индекса, явные веса и коэффициенты, оценки стоимости/энергии, рекомендации и отчёт; apply фиксирует отметку без изменения каталога |
+| Инвентаризация и хранение | Сканирование управляемого демоисточника, согласование, архивирование и удаление содержимого, журнал действий |
+| Kafka | Транзакционный outbox измерений и инвентаризации, обработка повторов, последнее измерение сервера и DLT |
 
 Этап завершения Auth проверен независимым ревью: исправлены конкурентные изменения ADMIN и refresh, транзакции аудита, JWT, запуск Monitoring и CORS Gateway. Полный `clean verify`: 174 теста, 0 failures/errors/skipped. Подробности и границы проверки — [отчёт ревью](reviews/auth-rbac-completion.md). Контракт — [auth-rbac-completion.md](specs/auth-rbac-completion.md), запуск — [инструкция](runbooks/auth-monitoring-local.md).
 
@@ -32,10 +34,8 @@
 
 | Этап | Результат и зависимости |
 | --- | --- |
-| 1. Kafka | Outbox в одной транзакции с measurement, publisher/retry, envelope/versioning/topics, идемпотентный consumer и DLT. Сейчас есть только таблица/model/repository outbox; события не публикуются |
-| 2. Retention и аудит | Policies/candidates, согласование, выполнение и before/after audit на основе каталога и identity |
-| 3. React | Клиент ещё не создан: login, infrastructure, measurements/charts, catalog/analysis/retention/audit/admin |
-| 4. Демонстрационный стенд | Повторяемый seed, запуск приложений с инфраструктурой, резервное копирование/восстановление с checksum, демонстрация сквозного сценария |
+| React | Клиент ещё не создан: login, infrastructure, measurements/charts, catalog/analysis/retention/audit/admin |
+| Демонстрационный стенд | Повторяемый seed, запуск приложений с инфраструктурой, резервное копирование/восстановление с checksum, демонстрация сквозного сценария |
 
 Дополнительно остаются Redis cache, аудит Monitoring, сквозной формат ошибок/корреляция, Prometheus registry/Grafana, CI и нагрузочные проверки. CI выполняется отдельной задачей девопса; реальные inventory connectors также остаются отдельным этапом. Настройки расписания, гарантия replay и ограничения агрегатов описаны в [инструкции Monitoring](runbooks/monitoring-completion.md). Actuator exposure `prometheus` в YAML сам по себе не создаёт рабочий Prometheus endpoint без registry.
 

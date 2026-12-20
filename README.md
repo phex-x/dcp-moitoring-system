@@ -19,7 +19,7 @@ React-клиент ещё не создан. Kafka доступна в Compose; 
 
 Перед запуском Auth создайте пару RSA-ключей и задайте bootstrap ADMIN. [Пошаговый запуск и проверка API](docs/runbooks/auth-monitoring-local.md) описывают команды, переменные и выдачу ролей. Gateway, Monitoring и Ecology требуют согласованный публичный ключ Auth. [Каталог Ecology](docs/runbooks/ecology-catalog.md) запускается отдельно и использует ecology_db.
 
-На Java 21 запустите проверки командой `mvn -B -ntp clean verify`. Для интеграционных тестов Auth, Monitoring и Ecology нужен работающий Docker с доступом к PostgreSQL- и Redis-образам; реальные БД разработки не используются. Результаты и пропуски тестов доступны в `*/target/surefire-reports/`.
+На Java 21 запустите проверки командой `mvn -B -ntp clean verify`. Для интеграционных тестов Auth, Monitoring и Ecology нужен работающий Docker с доступом к образам PostgreSQL, Redis и Kafka; реальные БД разработки не используются. Результаты и пропуски тестов доступны в `*/target/surefire-reports/`.
 
 Health: `/actuator/health`. Контракты: [Auth/RBAC](docs/specs/auth-rbac.md), [завершение и интеграция](docs/specs/auth-rbac-completion.md), [Monitoring](services/monitoring-service/README.md), [dashboard API](docs/api/monitoring-dashboard.md).
 
@@ -30,3 +30,5 @@ Health: `/actuator/health`. Контракты: [Auth/RBAC](docs/specs/auth-rbac
 Доработки Monitoring: [расписание, импорт без дублей и агрегаты](docs/runbooks/monitoring-completion.md). Расписание включается явно; CI остаётся отдельной задачей. Ручной каталог Ecology описан в [контракте](docs/specs/ecology-catalog.md) и [инструкции](docs/runbooks/ecology-catalog.md).
 
 Анализ метаданных, индекс и оценки хранения: [инструкция Ecology](docs/runbooks/ecology-analysis.md). Метод metadata-v1, неизменяемые снимки, ручные коэффициенты и рекомендации с отметкой применения.
+
+[Инвентаризация, политики хранения и доставка через Kafka](docs/runbooks/ecology-inventory-retention.md).
