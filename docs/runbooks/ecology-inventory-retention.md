@@ -15,3 +15,14 @@
 Для локальных Monitoring и Ecology перед запуском задайте `DCP_EVENTS_ENABLED=true` и `KAFKA_BOOTSTRAP_SERVERS=localhost:9092`. Внешнему брокеру нужны топики `dcp.monitoring.measurement.v1`, `dcp.monitoring.measurement.v1.DLT` и `dcp.ecology.inventory-completed.v1`. Число разделов DLT должно покрывать все разделы топика измерений.
 
 Импортируйте измерение по [инструкции Monitoring](monitoring-completion.md). После доставки `GET /monitoring/server-latest/{serverId}` вернёт измерение для этого сервера. До первой доставки ожидается 404. При выключенной доставке события остаются в outbox до включения издателя. Сканирование с новым ключом создаёт событие завершения инвентаризации.
+
+После исчерпания попыток доставки издатель сохраняет событие со статусом `FAILED`. Для повторной отправки на локальном стенде устраните причину сбоя и проверьте доступность брокера. В `psql` установите переменную `event_id` в UUID конкретного события. В `monitoring_db` выполните запрос ниже. Для события инвентаризации используйте таблицу `ecology_outbox_events` в `ecology_db`.
+
+```sql
+UPDATE outbox_events
+SET status = 'PENDING', attempts = 0, next_attempt_at = now(), last_error = NULL
+WHERE id = :'event_id'::uuid AND status = 'FAILED'
+RETURNING id, status;
+```
+
+Ответ из одной строки подтверждает постановку события в очередь. После обработки проверьте `status` и `published_at` у того же UUID. Повторная доставка сохранит исходный идентификатор события.
