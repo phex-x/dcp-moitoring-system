@@ -28,10 +28,16 @@ spring:
                 allowed-origins: ${FRONTEND_ORIGIN:http://localhost:5173}
                 allowed-methods: GET,POST,PUT,PATCH,DELETE,OPTIONS
                 allowed-headers: Authorization,Content-Type,X-Request-Id,Idempotency-Key
+                exposed-headers: X-Request-Id,Retry-After
                 allow-credentials: true
           httpclient:
             connect-timeout: ${GATEWAY_CONNECT_TIMEOUT_MS:3000}
 management:
+  server:
+    port: ${DCP_MANAGEMENT_PORT:${server.port}}
+  metrics:
+    tags:
+      application: ${spring.application.name}
   endpoints:
     web:
       exposure:
@@ -46,3 +52,11 @@ auth:
     audience: ${AUTH_JWT_AUDIENCE:dcp-api}
 docs:
   enabled: ${API_DOCS_ENABLED:true}
+
+logging:
+  pattern:
+    level: "%5p [traceId=%X{traceId:-}]"
+
+dcp:
+  prometheus:
+    enabled: ${DCP_PROMETHEUS_ENABLED:false}

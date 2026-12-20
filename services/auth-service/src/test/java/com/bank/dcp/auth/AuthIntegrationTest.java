@@ -49,7 +49,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest
+@org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability
+@SpringBootTest(properties = "dcp.prometheus.enabled=true")
 @AutoConfigureMockMvc
 @Testcontainers
 class AuthIntegrationTest {
@@ -90,6 +91,23 @@ class AuthIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     private UUID adminId;
+
+    @Test
+    void prometheusScrapeIsAvailableWhenEnabledAndCorrelationMatchesErrors() throws Exception {
+        mvc.perform(get("/actuator/prometheus"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("jvm_memory_used_bytes")));
+        mvc.perform(get("/api/v1/auth/me").header("X-Request-Id", "auth:correlation"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string("X-Request-Id", "auth:correlation"))
+                .andExpect(jsonPath("$.traceId").value("auth:correlation"));
+        var response = mvc.perform(get("/api/v1/auth/me").header("X-Request-Id", "invalid correlation"))
+                .andExpect(status().isUnauthorized()).andReturn().getResponse();
+        String id = response.getHeader("X-Request-Id");
+        assertThat(UUID.fromString(id)).isNotNull();
+        assertThat(json.readTree(response.getContentAsString()).path("traceId").asText()).isEqualTo(id);
+        assertThat(org.slf4j.MDC.get("traceId")).isNull();
+    }
 
     @BeforeEach
     void reset() {

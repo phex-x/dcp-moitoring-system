@@ -1,7 +1,6 @@
 package com.bank.dcp.gateway.security;
 
 import java.net.InetSocketAddress;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
@@ -31,7 +30,7 @@ class UntrustedIdentityHeaderFilterTest {
         assertThat(headers.getFirst("Authorization")).isEqualTo("Bearer signed-token");
         assertThat(headers.getFirst("X-Correlation-Id")).isEqualTo("correlation-1");
         String requestId = headers.getFirst("X-Request-Id");
-        assertThat(UUID.fromString(requestId)).isNotNull();
+        assertThat(requestId).isEqualTo("forged");
         assertThat(exchange.getResponse().getHeaders().getFirst("X-Request-Id")).isEqualTo(requestId);
     }
 

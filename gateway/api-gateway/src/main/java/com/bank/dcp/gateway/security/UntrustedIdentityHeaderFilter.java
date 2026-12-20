@@ -2,7 +2,6 @@ package com.bank.dcp.gateway.security;
 
 import java.net.InetSocketAddress;
 import java.util.Locale;
-import java.util.UUID;
 
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
@@ -18,7 +17,8 @@ public class UntrustedIdentityHeaderFilter implements GlobalFilter, Ordered {
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
-        String requestId = UUID.randomUUID().toString();
+        String requestId = RequestCorrelationFilter.normalize(
+                exchange.getRequest().getHeaders().getFirst(RequestCorrelationFilter.HEADER));
         String clientIp = resolveTcpPeerAddress(exchange);
         exchange.getResponse().getHeaders().set("X-Request-Id", requestId);
         ServerWebExchange sanitizedExchange = exchange.mutate()
