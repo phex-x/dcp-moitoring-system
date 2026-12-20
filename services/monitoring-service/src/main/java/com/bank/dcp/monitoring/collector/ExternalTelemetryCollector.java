@@ -89,8 +89,10 @@ public class ExternalTelemetryCollector implements TelemetryCollector {
         try (InputStream stream = Files.newInputStream(file)) {
             contents = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bounded(stream))).toString();
         }
+        if (contents.startsWith("\uFEFF")) contents = contents.substring(1);
         var lines = contents.lines().toList();
-        if (lines.isEmpty() || !List.of(lines.getFirst().split(",", -1)).equals(FIELDS)) throw new IllegalArgumentException();
+        if (lines.isEmpty() || !java.util.Arrays.stream(lines.getFirst().split(",", -1))
+                .map(this::unquote).toList().equals(FIELDS)) throw new IllegalArgumentException();
         List<Map<String, String>> rows = new ArrayList<>();
         for (String line : lines.subList(1, lines.size())) {
             if (rows.size() >= MAX_ROWS) throw new IllegalArgumentException();
@@ -98,14 +100,17 @@ public class ExternalTelemetryCollector implements TelemetryCollector {
             if (values.length != FIELDS.size()) throw new IllegalArgumentException();
             var row = new HashMap<String, String>();
             for (int i = 0; i < values.length; i++) {
-                String value = values[i];
-                if (value.length() >= 2 && value.charAt(0) == 34 && value.charAt(value.length() - 1) == 34)
-                    value = value.substring(1, value.length() - 1);
+                String value = unquote(values[i]);
                 row.put(FIELDS.get(i), value.isEmpty() ? null : value);
             }
             rows.add(row);
         }
         return rows;
+    }
+
+    private String unquote(String value) {
+        return value.length() >= 2 && value.charAt(0) == '"' && value.charAt(value.length() - 1) == '"'
+                ? value.substring(1, value.length() - 1) : value;
     }
 
     private List<Map<String, String>> http(String endpoint) throws Exception {
@@ -124,7 +129,10 @@ public class ExternalTelemetryCollector implements TelemetryCollector {
             if (connection.getResponseCode() != 200) throw new IllegalArgumentException();
             JsonNode data;
             try (var stream = connection.getInputStream()) {
-                data = json.readTree(bounded(stream));
+                data = json.readerFor(JsonNode.class)
+                        .with(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY,
+                              com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                        .readValue(bounded(stream));
             }
             if (!data.isArray() || data.size() > MAX_ROWS) throw new IllegalArgumentException();
             List<Map<String, String>> rows = new ArrayList<>();
@@ -158,6 +166,7 @@ public class ExternalTelemetryCollector implements TelemetryCollector {
         properties.setProperty("loginTimeout", "3");
         List<Map<String, String>> rows = new ArrayList<>();
         try (var connection = DriverManager.getConnection(url, properties)) {
+            connection.setAutoCommit(false);
             connection.setReadOnly(true);
             try (var statement = connection.prepareStatement("""
                     SELECT server_id, measured_at, power_w, energy_interval_kwh, cpu_load_pct,
@@ -180,6 +189,7 @@ public class ExternalTelemetryCollector implements TelemetryCollector {
                     }
                 }
             }
+            connection.rollback();
         }
         return rows;
     }

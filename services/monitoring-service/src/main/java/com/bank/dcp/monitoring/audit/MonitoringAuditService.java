@@ -25,6 +25,7 @@ public class MonitoringAuditService {
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
 
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public void append(String action, String type, UUID id, Object before, Object after) {
         ObjectNode oldState = snapshot(before);
         ObjectNode newState = snapshot(after);
@@ -72,22 +73,30 @@ public class MonitoringAuditService {
         StringBuilder where = new StringBuilder(" WHERE 1=1");
         List<Object> parameters = new ArrayList<>();
         filter(where, parameters, "actor_user_id = ?", actor);
-        filter(where, parameters, "action = ?", action);
-        filter(where, parameters, "resource_type = ?", type);
+        filter(where, parameters, "action = ?", auditFilter(action));
+        filter(where, parameters, "resource_type = ?", auditFilter(type));
         filter(where, parameters, "resource_id = ?", resourceId);
         filter(where, parameters, "occurred_at >= ?", from == null ? null : Timestamp.from(from));
         filter(where, parameters, "occurred_at <= ?", to == null ? null : Timestamp.from(to));
         long count = jdbc.queryForObject("SELECT count(*) FROM audit_events" + where, Long.class, parameters.toArray());
         parameters.add(size);
         parameters.add((long) page * size);
-        var events = jdbc.query("SELECT * FROM audit_events" + where
+        var events = jdbc.query("SELECT *, host(ip) AS ip_address FROM audit_events" + where
                 + " ORDER BY occurred_at DESC, id ASC LIMIT ? OFFSET ?", (rs, row) ->
                 new AuditEvent(rs.getObject("id", UUID.class), rs.getObject("actor_user_id", UUID.class),
                         rs.getString("action"), rs.getString("resource_type"), rs.getObject("resource_id", UUID.class),
                         parse(rs.getString("before_state")), parse(rs.getString("after_state")),
-                        rs.getString("ip"), rs.getString("trace_id"), rs.getTimestamp("occurred_at").toInstant()),
+                        rs.getString("ip_address"), rs.getString("trace_id"), rs.getTimestamp("occurred_at").toInstant()),
                 parameters.toArray());
         return new AuditPage(events, page, size, count, (count + size - 1) / size);
+    }
+
+    private String auditFilter(String value) {
+        if (value == null) return null;
+        if (value.isBlank() || value.strip().length() > 64) {
+            throw new InvalidRequestException("Некорректные параметры аудита");
+        }
+        return value.strip();
     }
 
     private void filter(StringBuilder where, List<Object> args, String condition, Object value) {
