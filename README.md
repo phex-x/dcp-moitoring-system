@@ -11,7 +11,7 @@
 | `services/monitoring-service` | 8082 | CRUD инфраструктуры, идемпотентный импорт, агрегаты, simulator и расписание, история сборов, dashboard, JWT/RBAC |
 | `services/ecology-service` | 8083 | Ручной каталог источников/объектов, soft delete, фильтры, PostgreSQL, JWT/RBAC; анализ метаданных, индекс и рекомендации |
 
-React-клиент ещё не создан. Kafka доступна в Compose; публикация событий через outbox пока не реализована. Полная карта оставшейся работы — в [плане продолжения](docs/implementation-status.md).
+React-клиент ещё не создан. Kafka доступна в Compose; публикация событий через транзакционный outbox включается параметром DCP_EVENTS_ENABLED. Полная карта оставшейся работы — в [плане продолжения](docs/implementation-status.md).
 
 ## Локальная инфраструктура
 

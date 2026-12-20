@@ -38,19 +38,17 @@
 | --- | --- |
 | React | Клиент ещё не создан: login, infrastructure, measurements/charts, catalog/analysis/retention/audit/admin |
 | Демонстрационный стенд | Повторяемый seed, запуск приложений с инфраструктурой, резервное копирование/восстановление с checksum, демонстрация сквозного сценария |
-| 1. Kafka | Outbox в одной транзакции с measurement, publisher/retry, envelope/versioning/topics, идемпотентный consumer и DLT. Сейчас есть только таблица/model/repository outbox; события не публикуются |
-| 2. Инвентаризация Ecology | Автоматическое извлечение и нормализация метаданных, jobs/API, upsert каталога, статистика scan; ручной CRUD не заменяет inventory |
-| 3. Retention и аудит | Policies/candidates, согласование, выполнение и before/after audit на основе каталога и identity |
-| 4. React | Клиент ещё не создан: login, infrastructure, measurements/charts, catalog/analysis/retention/audit/admin |
-| 5. Демонстрационный стенд | Повторяемый seed, запуск приложений с инфраструктурой, резервное копирование/восстановление с checksum, демонстрация сквозного сценария |
+| Backend | Аудит CRUD, Redis cache, расписание Ecology, observability, content quality, дополнительные адаптеры телеметрии и агрегаты — [контракт завершения](specs/backend-completion.md) |
 
-Дополнительно остаются Redis cache, аудит Monitoring/Ecology, сквозной формат ошибок/корреляция, Prometheus registry/Grafana, расписания Ecology/backup, CI и нагрузочные/сквозные проверки. Из выявленных пробелов метрик: avgAgeDays/maxAgeDays рассчитываются внутри analysis document, но пока не выдаются API; отдельные compression/redundant-copy показатели отсутствуют. Качество реализовано на уровне метаданных, не содержимого записей. CI выполняется отдельной задачей девопса; реальные inventory connectors также остаются отдельным этапом. Настройки расписания, гарантия replay и ограничения агрегатов описаны в [инструкции Monitoring](runbooks/monitoring-completion.md). Actuator exposure `prometheus` в YAML сам по себе не создаёт рабочий Prometheus endpoint без registry.
+PR №16 завершил Kafka, демоинвентаризацию, retention и блокеры Monitoring/dashboard/метрик. Полный Java 21 / Docker `clean verify` на этом этапе — **806 тестов, 0 failures/errors/skipped**. [Отчёт ревью](reviews/ecology-inventory-retention.md) и [инструкция запуска](runbooks/ecology-inventory-retention.md).
+
+CI выполняется отдельной задачей девопса. Реальные внешние inventory connectors, нагрузочные и сквозные проверки относятся к следующим этапам.
 
 ## Расхождения, которые нельзя решать молча
 
 - Конфликт PDF `/api/v1/sources` разрешён контрактом каталога: Monitoring сохраняет этот путь, Ecology использует `/api/v1/ecology/sources` и `/api/v1/ecology/data-objects`.
 - Реальные dashboard endpoints имеют вид `/dashboard/data-centers/{id}/summary`, `/power-energy-series`, `/server-status`; PDF перечисляет overview/power/energy/server-health. Текущие пути описаны в [API dashboard](api/monitoring-dashboard.md); менять их при завершении Auth не требуется.
 - В проекте Java 21 / Spring Boot 3.5.16 / PostgreSQL 17 / Kafka 4.1.1. В PDF предлагаются более новые версии; обновление стека следует оформлять отдельной задачей с проверкой совместимости.
-- Kafka, backup/restore и React ещё не образуют рабочий сквозной сценарий. Анализ Ecology работает с метаданными и явными коэффициентами, без чтения содержимого, внешних коннекторов и исполнения retention; это не означает готовность всего MVP.
+- Полный сквозной сценарий с React и backup/restore остаётся на итоговую демонстрацию. Инвентаризация и retention используют управляемый демоисточник.
 
 Анализ ограничен 5000 объектами; неизвестные входные величины дают null. Сортировка qualityScore доступна для результатов конкретного запуска `/quality/results`. Контракт — [ecology-analysis.md](specs/ecology-analysis.md), примеры — [инструкция запуска](runbooks/ecology-analysis.md).
