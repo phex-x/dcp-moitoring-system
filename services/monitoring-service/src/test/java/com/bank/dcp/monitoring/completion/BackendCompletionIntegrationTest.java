@@ -91,6 +91,8 @@ class BackendCompletionIntegrationTest {
     @Autowired DashboardService dashboard;
     @Autowired StringRedisTemplate redis;
     @Autowired MockMvc mvc;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
+    @Autowired com.bank.dcp.monitoring.datacenter.service.DataCenterService dataCenters;
     @Autowired ObjectMapper json;
     @MockitoBean JwtDecoder decoder;
 
@@ -131,6 +133,7 @@ class BackendCompletionIntegrationTest {
             var replay = sync.synchronize(source, new CollectorSyncRequest(1), false);
             assertThat(replay.status()).isEqualTo(CollectorJobStatus.SUCCEEDED);
             assertThat(replay.recordsSaved()).isZero();
+            assertThat(replay.recordsReceived()).isEqualTo(1);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM energy_measurements WHERE source_id=?", Long.class, source)).isEqualTo(1);
         }
         assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox_events WHERE aggregate_id=?", Long.class, server)).isEqualTo(3);
@@ -142,6 +145,20 @@ class BackendCompletionIntegrationTest {
         var cacheKeys = redis.keys("dcp:monitoring:v1:dashboard:*");
         assertThat(cacheKeys).isNotEmpty();
         assertThat(redis.getExpire(cacheKeys.iterator().next())).isBetween(1L, 60L);
+        assertThat(dashboard.getTopServers(center, measured.minusSeconds(1), measured.plusSeconds(1), 1))
+                .isEqualTo(top);
+        // A replay with a different value and a new row must reject the entire batch.
+        UUID csvSource = jdbc.queryForObject("SELECT id FROM measurement_sources WHERE data_center_id=? AND type='CSV'", UUID.class, center);
+        Files.writeString(CSV_ROOT.resolve("demo.csv"),
+                "serverId,measuredAt,powerW,energyIntervalKwh,cpuLoadPct,memoryUsagePct,temperatureC,qualityStatus,checksum\n"
+                        + server + "," + measured.plusSeconds(1) + ",100,1,20,30,40,VALID,\n"
+                        + server + "," + measured + ",900,1,20,30,40,VALID,\n");
+        var conflict = sync.synchronize(csvSource, new CollectorSyncRequest(2), false);
+        assertThat(conflict.status()).isEqualTo(CollectorJobStatus.FAILED);
+        assertThat(conflict.recordsReceived()).isEqualTo(2);
+        assertThat(conflict.recordsSaved()).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM energy_measurements WHERE source_id=?", Long.class, csvSource)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox_events WHERE aggregate_id=?", Long.class, server)).isEqualTo(3);
         jdbc.update("UPDATE energy_measurements SET energy_interval_kwh=2 WHERE server_id=?", server);
         assertThat(dashboard.getTopServers(center, measured.minusSeconds(1), measured.plusSeconds(1), 1)
                 .getFirst().energyKwh()).isEqualByComparingTo("6");
@@ -169,6 +186,20 @@ class BackendCompletionIntegrationTest {
                 .andExpect(jsonPath("$.content[1].traceId").value("audit-test"));
         mvc.perform(get("/api/v1/monitoring/audit/events").header("Authorization", "Bearer STORAGE_ADMIN"))
                 .andExpect(status().isForbidden());
-        mvc.perform(get("/actuator/prometheus")).andExpect(status().isOk());
+        mvc.perform(get("/actuator/prometheus")).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("jvm_memory_used_bytes")));
+    }
+    @Test void auditAndSubjectChangeRollbackTogether() {
+        var transaction = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        UUID id = transaction.execute(status -> {
+            var created = dataCenters.create(new com.bank.dcp.monitoring.datacenter.dto.DataCenterRequest(
+                    "rollback-audit", "rollback", null, null, null,
+                    com.bank.dcp.monitoring.common.enums.InfrastructureStatus.ACTIVE));
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_events WHERE resource_id=?", Long.class, created.id())).isEqualTo(1);
+            status.setRollbackOnly();
+            return created.id();
+        });
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM data_centers WHERE id=?", Long.class, id)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_events WHERE resource_id=?", Long.class, id)).isZero();
     }
 }

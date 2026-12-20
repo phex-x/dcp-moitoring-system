@@ -23,7 +23,10 @@ public class DashboardCache {
         String key = "dcp:monitoring:v1:dashboard:" + version + ":" + requestKey;
         try {
             String cached = redis.opsForValue().get(key);
-            if (cached != null) return json.readValue(cached, type);
+            if (cached != null) {
+                T result = json.readValue(cached, type);
+                if (result != null) return result;
+            }
         } catch (Exception unavailable) {
             // Redis is an optional read optimization.
         }

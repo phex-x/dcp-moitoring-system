@@ -72,6 +72,7 @@ public class CollectorSyncService {
                     collected = collector.collect(source, request == null || request.samplesPerServer() == null
                             ? Constants.Validation.DEFAULT_SAMPLES_PER_SERVER : request.samplesPerServer());
                     if (source.getType() != MeasurementSourceType.SIMULATOR) {
+                        job.setRecordsReceived((long) collected.size());
                         var newRecords = new java.util.ArrayList<com.bank.dcp.monitoring.measurement.entity.EnergyMeasurement>();
                         for (var measurement : collected) {
                             var previous = measurements.findBySourceIdAndServerIdAndMeasuredAt(
@@ -80,7 +81,6 @@ public class CollectorSyncService {
                             else if (previous.stream().anyMatch(existing -> !ExternalTelemetryCollector.sameValues(existing, measurement)))
                                 throw new IllegalArgumentException("Conflicting telemetry replay");
                         }
-                        job.setRecordsReceived((long) collected.size());
                         collected = newRecords;
                     }
                 } catch (RuntimeException exception) {
