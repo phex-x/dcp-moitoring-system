@@ -60,7 +60,12 @@ public class MeasurementService {
                 Constants.SortFields.CREATED_AT
         );
 
-        return measurementRepository.findAll(MeasurementSpecifications.byFilter(filter), safePageable)
+        Pageable stablePageable = PageRequest.of(
+                safePageable.getPageNumber(),
+                safePageable.getPageSize(),
+                safePageable.getSort().and(Sort.by(Sort.Direction.ASC, Constants.SortFields.ID))
+        );
+        return measurementRepository.findAll(MeasurementSpecifications.byFilter(filter), stablePageable)
                 .map(measurementMapper::toResponse);
     }
 
@@ -78,7 +83,7 @@ public class MeasurementService {
         Pageable chronologicalPage = PageRequest.of(
                 safePageable.getPageNumber(),
                 safePageable.getPageSize(),
-                Sort.by(Sort.Direction.ASC, Constants.SortFields.MEASURED_AT)
+                Sort.by(Sort.Direction.ASC, Constants.SortFields.MEASURED_AT, Constants.SortFields.ID)
         );
 
         return measurementRepository.findAll(MeasurementSpecifications.byFilter(filter), chronologicalPage)
