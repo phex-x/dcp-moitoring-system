@@ -47,6 +47,9 @@ restored_query() {
 }
 
 cp "$repo_dir/infrastructure/postgres/init.sql" "$workspace/init.sql"
+# The container runs initialization SQL as its postgres user (a different UID on Linux).
+# Keep the workspace private, but make this mounted, non-secret fixture readable.
+chmod 644 "$workspace/init.sql"
 cat > "$DCP_COMPOSE_FILE" <<'YAML'
 services:
   postgres:
@@ -74,7 +77,11 @@ for attempt in $(seq 1 60); do
     fi
     sleep 1
 done
-[[ $ready == true ]] || fail 'Тестовый кластер не стал доступен'
+if [[ $ready != true ]]; then
+    "${compose[@]}" ps -a >&2 || true
+    "${compose[@]}" logs --no-color postgres >&2 || true
+    fail 'Тестовый кластер не стал доступен'
+fi
 assert_equal "$(query postgres 'SHOW summarize_wal')" on
 for database in auth_db monitoring_db ecology_db; do
     query "$database" "CREATE SCHEMA smoke; CREATE TABLE smoke.items (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, label text UNIQUE NOT NULL, quantity integer CHECK(quantity > 0)); INSERT INTO smoke.items(label,quantity) VALUES ('keep',1),('delete',2);" >/dev/null
@@ -169,7 +176,10 @@ for attempt in $(seq 1 60); do
     fi
     sleep 1
 done
-[[ $restored_ready == true ]] || fail 'Восстановленный кластер не стал доступен'
+if [[ $restored_ready != true ]]; then
+    docker logs "$restore_container" >&2 || true
+    fail 'Восстановленный кластер не стал доступен'
+fi
 assert_equal "$(restored_query auth_db "SELECT string_agg(id||':'||label||':'||quantity,',' ORDER BY id) FROM smoke.items")" '1:keep:1,2:delete:2'
 for database in monitoring_db ecology_db; do
     assert_equal "$(restored_query "$database" "SELECT string_agg(id||':'||label||':'||quantity,',' ORDER BY id) FROM smoke.items")" '1:keep:7,3:insert:9'
