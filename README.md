@@ -46,4 +46,4 @@ Health: `/actuator/health`. Контракты: [Auth/RBAC](docs/specs/auth-rbac
 
 ## CI/CD
 
-Workflow GitHub Actions проверяет изменения в PR и `main`: Checkstyle, Maven verify, frontend typecheck/тесты/сборку, зависимости, Docker-образы, Compose и браузерный smoke, резервное копирование. Результаты сборки и отчёты доступны в Artifacts соответствующего запуска. Сканирование зависимостей блокирует критические уязвимости и ошибки выполнения проверки, остальные уровни отражаются в отчёте. См. [контракт CI/CD](docs/specs/demo-seed-ci.md) и [результаты проверок](docs/reviews/demo-seed-ci.md).
+Workflow GitHub Actions проверяет изменения в PR и `main`: Checkstyle, Maven verify, frontend typecheck/тесты/сборку, зависимости, Docker-образы, Compose и браузерный smoke, резервное копирование. Результаты сборки и отчёты доступны в Artifacts соответствующего запуска. Сканирование блокирует новые критические находки и ошибки проверки. Существующие критические Java-зависимости зафиксированы в `.github/security-critical-baseline.json`, все находки отражаются в отчётах. См. [контракт CI/CD](docs/specs/demo-seed-ci.md) и [результаты проверок](docs/reviews/demo-seed-ci.md).

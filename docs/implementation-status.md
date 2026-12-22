@@ -50,6 +50,7 @@ React-клиент следует [контракту](specs/react-frontend.md).
 
 | Этап | Результат и зависимости |
 | --- | --- |
+| Обновление уязвимых Java-зависимостей | Устранение существующих CRITICAL из baseline CI, включая совместимые patch-обновления и отдельную миграцию Spring Framework при необходимости |
 | Итоговая демонстрация | Проверка сквозного сценария на демонстрационном стенде, полноты учебных данных и резервного копирования/восстановления |
 
 PR №16 завершил Kafka, демоинвентаризацию, retention и блокеры Monitoring/dashboard/метрик. Полный Java 21 / Docker `clean verify` на этом этапе — **806 тестов, 0 failures/errors/skipped**. [Отчёт ревью](reviews/ecology-inventory-retention.md) и [инструкция запуска](runbooks/ecology-inventory-retention.md).
