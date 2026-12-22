@@ -6,3 +6,7 @@ dist/
 .vscode/
 
 .DS_Store
+
+# Локальные резервные копии PostgreSQL
+/backups/
+/dcp-backups/
