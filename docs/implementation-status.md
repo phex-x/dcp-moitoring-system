@@ -25,6 +25,7 @@
 | Redis | Кэш dashboard, текущих метрик/индекса и последних измерений, TTL, fallback на PostgreSQL |
 | Автоматизация | Opt-in цикл инвентаризации, анализа, пересчёта и retention с журналом и межпроцессной блокировкой |
 | Наблюдаемость | Prometheus во всех приложениях, Grafana dashboard, X-Request-Id и корреляция логов |
+| Backup / Restore | Полные логические дампы трёх БД, физические полные и дифференциальные снимки PostgreSQL 17, SHA-256, восстановление и расписание cron |
 | React SPA | Авторизация, dashboard, инфраструктура, измерения, источники, каталог, анализ, качество, индекс, рекомендации, retention, аудит, администрирование и сведения об авторе; адаптивная навигация с RBAC |
 
 Этап завершения Auth проверен независимым ревью: исправлены конкурентные изменения ADMIN и refresh, транзакции аудита, JWT, запуск Monitoring и CORS Gateway. Полный `clean verify`: 174 теста, 0 failures/errors/skipped. Подробности и границы проверки — [отчёт ревью](reviews/auth-rbac-completion.md). Контракт — [auth-rbac-completion.md](specs/auth-rbac-completion.md), запуск — [инструкция](runbooks/auth-monitoring-local.md).
@@ -39,11 +40,13 @@
 
 React-клиент следует [контракту](specs/react-frontend.md). TypeScript/Vite, 4 теста API-клиента, Chromium smoke 18 экранов и пяти ролей прошли; исправление SQL-графиков подтверждено 123 тестами Monitoring. [Отчёт ревью](reviews/react-frontend.md) и [инструкция](runbooks/react-frontend.md).
 
+Резервное копирование и восстановление выполнены по [контракту](specs/backup-restore.md). [Инструкция](runbooks/backup-restore.md) и [результаты QA](reviews/backup-restore.md).
+
 ## Оставшаяся работа
 
 | Этап | Результат и зависимости |
 | --- | --- |
-| Демонстрационный стенд | Повторяемый seed, запуск приложений с инфраструктурой, резервное копирование/восстановление с checksum, демонстрация сквозного сценария |
+| Демонстрационный стенд | Повторяемый seed, запуск приложений с инфраструктурой, демонстрация сквозного сценария, включая проверенное резервное копирование/восстановление |
 
 PR №16 завершил Kafka, демоинвентаризацию, retention и блокеры Monitoring/dashboard/метрик. Полный Java 21 / Docker `clean verify` на этом этапе — **806 тестов, 0 failures/errors/skipped**. [Отчёт ревью](reviews/ecology-inventory-retention.md) и [инструкция запуска](runbooks/ecology-inventory-retention.md).
 

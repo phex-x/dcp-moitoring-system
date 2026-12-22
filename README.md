@@ -37,3 +37,5 @@ Health: `/actuator/health`. Контракты: [Auth/RBAC](docs/specs/auth-rbac
 [Завершение backend: внешние источники телеметрии, кэш, аудит, расписания и наблюдаемость](docs/runbooks/backend-completion.md).
 
 [Запуск React-клиента и демонстрационные сценарии](docs/runbooks/react-frontend.md). Для локальной работы достаточно Node.js и `npm ci` / `npm run dev` в `frontend/`.
+
+[Резервное копирование и восстановление PostgreSQL](docs/runbooks/backup-restore.md): логические копии трёх БД, полные и дифференциальные снимки кластера, проверка SHA-256, расписание и восстановление в изолированном экземпляре.
