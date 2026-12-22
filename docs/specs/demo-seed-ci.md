@@ -2,7 +2,7 @@
 
 ## Цель и границы
 
-ТЗ §23 требует воспроизводимого набора данных для защиты, §28 — автоматической проверки, сборки и публикации артефактов. Используем действующие API Gateway, Compose demo, Dockerfile, Maven-модули и React. Изменения бизнес-API, схемы БД и ролей не нужны. Существующий пользовательский стенд не используется для интеграционных проверок. Все проверки выполняются на отдельных Compose project и volumes.
+ТЗ §23 требует воспроизводимого набора данных для защиты, §28 — автоматической проверки, сборки и публикации артефактов. Используем действующие API Gateway, Compose demo, Dockerfile, Maven-модули и React. Схема БД, роли и публичные форматы API сохраняются. При большом числе измерений с одинаковым временем в Monitoring обнаружена нестабильная пагинация; list/series дополняют существующий порядок стабильным tie-breaker по ID, без изменения доступных пользовательских полей сортировки. Существующий пользовательский стенд не используется для интеграционных проверок. Все проверки выполняются на отдельных Compose project и volumes.
 
 ## Демонстрационный набор (§23)
 
@@ -39,6 +39,7 @@ GitHub Actions workflow в `.github/workflows/` на `pull_request` к `main`, `
 | Задача | Owned paths | Зависимости и результат | SP |
 | --- | --- | --- | ---: |
 | Demo seed | `infrastructure/demo/seed.py` (при необходимости отдельные helper-файлы в `infrastructure/demo/`, кроме `tests/**`) | Данные по §23, повторяемость и работа через API. | 3 |
+| Monitoring pagination | `services/monitoring-service/src/main/java/com/bank/dcp/monitoring/measurement/service/MeasurementService.java`, соответствующий тест в `services/monitoring-service/src/test/java/com/bank/dcp/monitoring/measurement/` | Стабильный порядок list/series для одинаковых measuredAt и других sort fields, регрессия со множеством серверов. | 1 |
 | CI/CD | `.github/workflows/**`, `.github/checkstyle.xml` | Workflow по контракту; команды QA-verifier и backup smoke зафиксированы выше. | 3 |
 | QA | `infrastructure/demo/tests/**`, `docs/reviews/demo-seed-ci.md` | Автоматическая проверка seed, живой стенд, повтор, review diff и результаты прогонов. | 3 |
 | Оркестратор | `docs/specs/demo-seed-ci.md`, `docs/runbooks/demo-stand.md`, `docs/implementation-status.md`, `README.md` | Интеграция, итоговые команды и статус, PR. | 1 |
