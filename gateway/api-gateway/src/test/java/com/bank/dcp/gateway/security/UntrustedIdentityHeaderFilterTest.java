@@ -24,7 +24,7 @@ class UntrustedIdentityHeaderFilterTest {
             return Mono.empty();
         }).block();
         var headers = captured.get().getRequest().getHeaders();
-        assertThat(headers.keySet()).noneMatch(name -> name.toLowerCase(java.util.Locale.ROOT).startsWith("x-user-"));
+        assertThat(headers.headerNames()).noneMatch(name -> name.toLowerCase(java.util.Locale.ROOT).startsWith("x-user-"));
         assertThat(headers.getFirst("X-Forwarded-For")).isNull();
         assertThat(headers.getFirst("X-Auth-Client-IP")).isEqualTo("192.0.2.10");
         assertThat(headers.getFirst("Authorization")).isEqualTo("Bearer signed-token");
