@@ -10,7 +10,7 @@ import liquibase.resource.ClassLoaderResourceAccessor;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import static org.assertj.core.api.Assertions.*;
@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.*;
 /** Проверка сохранения существующего каталога при upgrade/rollback аналитики. */
 @Testcontainers
 class AnalysisMigrationAcceptanceTest {
-    @Container static final PostgreSQLContainer<?> DATABASE=new PostgreSQLContainer<>("postgres:17-alpine");
+    @Container static final PostgreSQLContainer DATABASE=new PostgreSQLContainer("postgres:17-alpine");
     @Test void upgradesExistingCatalogRollsBackAnalysisOnlyAndReapplies() throws Exception {
         JdbcTemplate jdbc=new JdbcTemplate(new DriverManagerDataSource(DATABASE.getJdbcUrl(),DATABASE.getUsername(),DATABASE.getPassword()));
         try(var lb=migrations()){lb.update(1,new Contexts(),new LabelExpression());}
