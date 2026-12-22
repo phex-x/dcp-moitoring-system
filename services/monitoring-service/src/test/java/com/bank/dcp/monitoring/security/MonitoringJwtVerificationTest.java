@@ -17,6 +17,7 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
 import static org.assertj.core.api.Assertions.*;
@@ -44,7 +45,9 @@ class MonitoringJwtVerificationTest {
         var jwt = decoder.decode(token(trusted, "dcp-auth", "dcp-api", Instant.now().plusSeconds(900)));
         assertThat(jwt.getSubject()).isEqualTo("00000000-0000-0000-0000-000000000001");
         var authentication = new MonitoringSecurityConfiguration().jwtAuthenticationConverter().convert(jwt);
-        assertThat(authentication.getAuthorities()).extracting(Object::toString).containsExactly("ROLE_AUDITOR");
+        // Security 7 adds the bearer authentication factor independently of role claims.
+        assertThat(authentication.getAuthorities()).extracting(GrantedAuthority::getAuthority)
+                .containsExactlyInAnyOrder("ROLE_AUDITOR", "FACTOR_BEARER");
     }
 
     @Test
