@@ -16,6 +16,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.security.oauth2.jwt.*;
 import org.springframework.test.context.*;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.junit.jupiter.*;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -124,6 +126,34 @@ class MeasurementCompletionTest {
   assertThat(all.minPowerW()).isEqualByComparingTo("1");assertThat(all.maxPowerW()).isEqualByComparingTo("2");
   var valid=service.aggregate(new MeasurementFilter(null,null,null,null,null,null,null,null,MeasurementQualityStatus.VALID));
   assertThat(valid.count()).isEqualTo(2);assertThat(valid.averagePowerW()).isEqualByComparingTo("1.000000");
+ }
+ @Test void measurementPagesKeepStableOrderWhenSortValuesAreEqual() {
+  var first=Instant.parse("2026-01-01T00:00:00Z");
+  var second=first.plusSeconds(3600);
+  UUID one=new UUID(0,1),two=new UUID(0,2),three=new UUID(0,3),four=new UUID(0,4),five=new UUID(0,5);
+  String insert="INSERT INTO energy_measurements(id,server_id,source_id,measured_at,power_w,quality_status,created_at) VALUES (?,?,?,?,?,'VALID',now())";
+  jdbc.update(insert,three,server,source,java.sql.Timestamp.from(first),10);
+  jdbc.update(insert,one,server,source,java.sql.Timestamp.from(first),20);
+  jdbc.update(insert,four,server,source,java.sql.Timestamp.from(second),20);
+  jdbc.update(insert,two,server,source,java.sql.Timestamp.from(first),20);
+  jdbc.update(insert,five,server,source,java.sql.Timestamp.from(second),10);
+  var filter=new MeasurementFilter(null,null,null,null,null,null,null,null,null);
+  var customSort=Sort.by(Sort.Order.desc("powerW"),Sort.Order.desc("measuredAt"));
+  var defaultIds=new ArrayList<UUID>();
+  var customIds=new ArrayList<UUID>();
+  var seriesIds=new ArrayList<UUID>();
+  for(int page=0;page<3;page++) {
+   defaultIds.addAll(service.list(filter,PageRequest.of(page,2)).map(EnergyMeasurementResponse::id).getContent());
+   customIds.addAll(service.list(filter,PageRequest.of(page,2,customSort)).map(EnergyMeasurementResponse::id).getContent());
+   seriesIds.addAll(service.series(filter,PageRequest.of(page,2,customSort)).map(MeasurementSeriesPointResponse::measurementId).getContent());
+  }
+  assertThat(defaultIds).containsExactly(one,two,three,four,five);
+  assertThat(customIds).containsExactly(four,one,two,five,three);
+  assertThat(seriesIds).containsExactly(one,two,three,four,five);
+  assertThatThrownBy(()->service.list(filter,PageRequest.of(0,2,Sort.by("id"))))
+    .isInstanceOf(com.bank.dcp.monitoring.common.exception.InvalidRequestException.class);
+  assertThatThrownBy(()->service.series(filter,PageRequest.of(0,2,Sort.by("id"))))
+    .isInstanceOf(com.bank.dcp.monitoring.common.exception.InvalidRequestException.class);
  }
  @Test void replayIsStoredIndependentlyOfChangedLinksAndCommitsNoPlaceholder() {
   var body=request("5");var first=service.create(body,"historical","stable");

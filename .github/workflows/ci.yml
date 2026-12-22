@@ -1,0 +1,347 @@
+name: Project CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  backend:
+    name: Backend lint, tests and JARs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        id: java
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Maven verification (unit and Testcontainers)
+        run: mvn -B -ntp clean verify
+      - name: Java lint (Checkstyle baseline)
+        if: ${{ !cancelled() && steps.java.outcome == 'success' }}
+        run: |
+          mvn -B -ntp -Dcheckstyle.config.location="$GITHUB_WORKSPACE/.github/checkstyle.xml" \
+            -Dcheckstyle.includeTestSourceDirectory=true -Dcheckstyle.consoleOutput=true \
+            org.apache.maven.plugins:maven-checkstyle-plugin:3.6.0:check
+      - name: Package executable JARs with runtime dependencies
+        run: |
+          mvn -B -ntp -pl services/auth-service,services/monitoring-service,services/ecology-service,gateway/api-gateway \
+            -DskipTests package spring-boot:repackage
+          mkdir -p "$RUNNER_TEMP/backend-jars"
+          cp services/auth-service/target/auth-service-*.jar "$RUNNER_TEMP/backend-jars/"
+          cp services/monitoring-service/target/monitoring-service-*.jar "$RUNNER_TEMP/backend-jars/"
+          cp services/ecology-service/target/ecology-service-*.jar "$RUNNER_TEMP/backend-jars/"
+          cp gateway/api-gateway/target/api-gateway-*.jar "$RUNNER_TEMP/backend-jars/"
+          for jar in "$RUNNER_TEMP/backend-jars/"*.jar; do
+            jar tf "$jar" > "$RUNNER_TEMP/jar-entries.txt"
+            grep -q '^BOOT-INF/lib/.*\.jar$' "$RUNNER_TEMP/jar-entries.txt"
+          done
+      - name: Publish test and Checkstyle reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-reports-${{ github.sha }}
+          path: |
+            **/target/surefire-reports/**
+            **/target/failsafe-reports/**
+            **/target/checkstyle-result.xml
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 7
+      - name: Publish executable JARs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-jars-${{ github.sha }}
+          path: ${{ runner.temp }}/backend-jars/*.jar
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 0
+          retention-days: 7
+
+  frontend:
+    name: Frontend typecheck, tests and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies from lockfile
+        run: npm ci
+      - name: TypeScript lint and strict typecheck
+        run: npx --no-install tsc --noEmit
+      - name: Unit tests
+        run: npm test
+      - name: Production build
+        run: npm run build
+      - name: Publish frontend distribution
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-dist-${{ github.sha }}
+          path: frontend/dist/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  dependency-scan:
+    name: Dependency security scan
+    needs: backend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      TRIVY_VERSION: '0.77.0'
+      TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: backend-jars-${{ github.sha }}
+          path: ${{ runner.temp }}/backend-jars
+      - name: Install pinned Trivy release
+        id: trivy
+        run: |
+          archive="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/${archive}" \
+            --output "$RUNNER_TEMP/$archive"
+          printf '%s  %s\n' "$TRIVY_SHA256" "$RUNNER_TEMP/$archive" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/trivy-bin"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/trivy-bin" trivy
+          echo "$RUNNER_TEMP/trivy-bin" >> "$GITHUB_PATH"
+      - name: Scan Java runtime libraries (nested JARs)
+        run: |
+          mkdir -p "$RUNNER_TEMP/security-reports"
+          # Exit 0 for findings so the report is preserved; scanner failures still fail this step.
+          trivy rootfs --scanners vuln --pkg-types library --list-all-pkgs --exit-code 0 \
+            --timeout 12m --format json --output "$RUNNER_TEMP/security-reports/java.json" \
+            "$RUNNER_TEMP/backend-jars"
+          # An empty/malformed scan is a scanner failure, not a clean result.
+          jq -e 'any(.Results[]?; .Type == "jar" and ((.Packages // []) | length > 0))' \
+            "$RUNNER_TEMP/security-reports/java.json" >/dev/null
+      - name: Scan npm lockfile including development dependencies
+        if: ${{ !cancelled() && steps.trivy.outcome == 'success' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/security-reports"
+          trivy fs --scanners vuln --pkg-types library --include-dev-deps --list-all-pkgs \
+            --exit-code 0 --timeout 12m --format json \
+            --output "$RUNNER_TEMP/security-reports/npm.json" frontend
+          jq -e 'any(.Results[]?; .Type == "npm" and ((.Packages // []) | length > 0))' \
+            "$RUNNER_TEMP/security-reports/npm.json" >/dev/null
+      - name: Publish vulnerability reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dependency-scan-${{ github.sha }}
+          path: ${{ runner.temp }}/security-reports/*.json
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 7
+      - name: Enforce security policy (new CRITICAL blocks; all severities reported)
+        run: |
+          python3 - <<'PYTHON'
+          import json
+          import os
+          from collections import Counter
+          from pathlib import Path
+
+          fields = ("PkgName", "InstalledVersion", "VulnerabilityID")
+          baseline_document = json.loads(Path(".github/security-critical-baseline.json").read_text())
+          baseline_rows = baseline_document["java"]
+          if not isinstance(baseline_rows, list) or any(set(row) != set(fields) for row in baseline_rows):
+              raise ValueError("Invalid Java CRITICAL baseline")
+          baseline = {tuple(row[field] for field in fields) for row in baseline_rows}
+          if len(baseline) != len(baseline_rows):
+              raise ValueError("Duplicate Java CRITICAL baseline entries")
+
+          reports_dir = Path(os.environ["RUNNER_TEMP"]) / "security-reports"
+          known_critical = []
+          new_critical = []
+          for ecosystem in ("java", "npm"):
+              report = json.loads((reports_dir / f"{ecosystem}.json").read_text())
+              findings = [finding for result in report["Results"] for finding in result.get("Vulnerabilities") or []]
+              counts = Counter(finding["Severity"] for finding in findings)
+              print(f"{ecosystem} findings: {dict(sorted(counts.items()))}")
+              for finding in findings:
+                  if finding["Severity"] != "CRITICAL":
+                      continue
+                  identity = tuple(finding[field] for field in fields)
+                  if ecosystem == "java" and identity in baseline:
+                      known_critical.append(identity)
+                  else:
+                      new_critical.append((ecosystem, *identity))
+
+          if known_critical:
+              print(f"::warning::{len(known_critical)} known Java CRITICAL occurrences "
+                    f"({len(set(known_critical))} unique baseline entries); see full JSON reports.")
+          if new_critical:
+              for identity in sorted(set(new_critical)):
+                  print(json.dumps(identity))
+              print(f"::error::{len(new_critical)} new CRITICAL dependency findings; see the JSON reports.")
+              raise SystemExit(1)
+          PYTHON
+
+  demo-smoke:
+    name: Versioned images and Compose/browser smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      COMPOSE_PROJECT_NAME: dcp-ci-${{ github.run_id }}-${{ github.run_attempt }}
+      COMPOSE_FILE: docker-compose.demo.yml
+      DEMO_PORT: '5187'
+      DEMO_USERNAME: admin
+      GATEWAY_URL: http://localhost:5187
+      DCP_E2E_FRONTEND_URL: http://localhost:5187
+      DCP_E2E_API_URL: http://localhost:5187
+      DCP_E2E_USERNAME: admin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install browser dependencies
+        working-directory: frontend
+        run: |
+          npm ci
+          npx --no-install playwright install --with-deps chromium
+      - name: Configure isolated demo credentials
+        run: |
+          mkdir -p "$RUNNER_TEMP/demo-reports"
+          demo_password="Ci!$(openssl rand -hex 18)"
+          postgres_password="$(openssl rand -hex 20)"
+          echo "::add-mask::$demo_password"
+          echo "::add-mask::$postgres_password"
+          printf 'DEMO_PASSWORD=%s\nDCP_E2E_PASSWORD=%s\nPOSTGRES_PASSWORD=%s\n' \
+            "$demo_password" "$demo_password" "$postgres_password" >> "$GITHUB_ENV"
+      - name: Validate Compose and build application images
+        run: |
+          docker compose config --quiet
+          docker compose build
+      - name: Save versioned application images
+        run: |
+          images=()
+          for module in auth monitoring ecology gateway frontend seed; do
+            source_image=dcp-demo-backend:local
+            case "$module" in
+              frontend|seed) source_image="${COMPOSE_PROJECT_NAME}-${module}" ;;
+            esac
+            target_image="dcp/${module}:${GITHUB_SHA}"
+            docker image tag "$source_image" "$target_image"
+            images+=("$target_image")
+          done
+          # Only built images, not containers, environment or runtime volumes.
+          docker image save "${images[@]}" | gzip -1 > "$RUNNER_TEMP/dcp-images-${GITHUB_SHA}.tar.gz"
+      - name: Publish versioned images
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docker-images-${{ github.sha }}
+          path: ${{ runner.temp }}/dcp-images-${{ github.sha }}.tar.gz
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 0
+          retention-days: 7
+      - name: Start stack, verify Java health and successful initialization
+        run: |
+          docker compose up -d --no-build
+          seed_container=$(docker compose ps -aq seed)
+          test -n "$seed_container"
+          test "$(timeout 600 docker wait "$seed_container")" = '0'
+          for service in keys seed; do
+            container=$(docker compose ps -aq "$service")
+            test "$(docker inspect --format '{{.State.Status}} {{.State.ExitCode}}' "$container")" = 'exited 0'
+          done
+          for service in auth monitoring ecology gateway; do
+            container=$(docker compose ps -q "$service")
+            test "$(docker inspect --format '{{.State.Health.Status}}' "$container")" = 'healthy'
+          done
+          curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 2 \
+            "$GATEWAY_URL/" > /dev/null
+      - name: Verify seeded demo and safe repetition through reverse proxy
+        run: |
+          python3 infrastructure/demo/tests/verify_seed.py \
+            --snapshot-out "$RUNNER_TEMP/seed-baseline.json" 2>&1 | tee "$RUNNER_TEMP/demo-reports/seed-first.log"
+          docker compose run --rm --no-deps seed 2>&1 | tee "$RUNNER_TEMP/demo-reports/seed-repeat.log"
+          python3 infrastructure/demo/tests/verify_seed.py \
+            --compare-snapshot "$RUNNER_TEMP/seed-baseline.json" 2>&1 | tee "$RUNNER_TEMP/demo-reports/seed-verify-repeat.log"
+      - name: Chromium end-to-end smoke
+        working-directory: frontend
+        env:
+          DCP_E2E_SCREENSHOTS: ${{ runner.temp }}/demo-reports/screenshots
+        run: npm run test:e2e 2>&1 | tee "$RUNNER_TEMP/demo-reports/browser.log"
+      - name: Collect and sanitize demo diagnostics
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/demo-reports"
+          docker compose ps --all > "$RUNNER_TEMP/demo-reports/compose-ps.log" 2>&1 || true
+          docker compose logs --no-color > "$RUNNER_TEMP/demo-reports/compose.log" 2>&1 || true
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          directory = Path(os.environ['RUNNER_TEMP']) / 'demo-reports'
+          for path in directory.glob('*.log'):
+              contents = path.read_text(errors='replace')
+              for name in ('DEMO_PASSWORD', 'POSTGRES_PASSWORD'):
+                  if os.environ.get(name):
+                      contents = contents.replace(os.environ[name], '[REDACTED]')
+              path.write_text(contents)
+          PY
+      - name: Clean up isolated stack and volumes
+        if: always()
+        run: docker compose down --volumes --remove-orphans
+      - name: Publish seed and browser diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: demo-smoke-${{ github.sha }}
+          path: ${{ runner.temp }}/demo-reports/
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 7
+
+  backup-smoke:
+    name: PostgreSQL backup and recovery smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Exercise logical and differential backup/restore in isolated PostgreSQL
+        run: bash infrastructure/backup/tests/smoke.sh 2>&1 | tee "$RUNNER_TEMP/backup-smoke.log"
+      - name: Publish backup verification log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backup-smoke-${{ github.sha }}
+          path: ${{ runner.temp }}/backup-smoke.log
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 7

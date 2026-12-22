@@ -99,6 +99,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-dcp}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dcp_local}
       AUTH_DB_URL: jdbc:postgresql://postgres:5432/auth_db
+      FRONTEND_ORIGIN: http://localhost:${DEMO_PORT:-5173}
       REDIS_HOST: redis
       AUTH_JWT_PRIVATE_KEY_FILE: file:/keys/private/auth-jwt-private.pem
       AUTH_BOOTSTRAP_ADMIN_USERNAME: admin
