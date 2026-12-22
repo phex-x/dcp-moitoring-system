@@ -211,11 +211,11 @@ jobs:
     env:
       COMPOSE_PROJECT_NAME: dcp-ci-${{ github.run_id }}-${{ github.run_attempt }}
       COMPOSE_FILE: docker-compose.demo.yml
-      DEMO_PORT: '5173'
+      DEMO_PORT: '5187'
       DEMO_USERNAME: admin
-      GATEWAY_URL: http://localhost:5173
-      DCP_E2E_FRONTEND_URL: http://localhost:5173
-      DCP_E2E_API_URL: http://localhost:5173
+      GATEWAY_URL: http://localhost:5187
+      DCP_E2E_FRONTEND_URL: http://localhost:5187
+      DCP_E2E_API_URL: http://localhost:5187
       DCP_E2E_USERNAME: admin
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
