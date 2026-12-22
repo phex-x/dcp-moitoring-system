@@ -10,7 +10,7 @@ import liquibase.resource.ClassLoaderResourceAccessor;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @Testcontainers
 class MonitoringMigrationAcceptanceTest {
-    @Container static final PostgreSQLContainer<?> DATABASE = new PostgreSQLContainer<>("postgres:17-alpine");
+    @Container static final PostgreSQLContainer DATABASE = new PostgreSQLContainer("postgres:17-alpine");
 
     @Test
     void upgradesExistingSchemaAndRollsBackOnlyNewChangesWithoutDeletingMeasurements() throws Exception {
