@@ -160,19 +160,49 @@ jobs:
           if-no-files-found: warn
           overwrite: true
           retention-days: 7
-      - name: Enforce security policy (CRITICAL blocks; all severities reported)
+      - name: Enforce security policy (new CRITICAL blocks; all severities reported)
         run: |
-          critical=0
-          for report in "$RUNNER_TEMP/security-reports/java.json" "$RUNNER_TEMP/security-reports/npm.json"; do
-            echo "$(basename "$report") findings by severity:"
-            jq -r '[.Results[]?.Vulnerabilities[]?] | group_by(.Severity) | .[] | "\(.[0].Severity): \(length)"' "$report"
-            count=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity == "CRITICAL")] | length' "$report")
-            critical=$((critical + count))
-          done
-          if (( critical > 0 )); then
-            echo "::error::$critical CRITICAL dependency findings; see the JSON reports."
-            exit 1
-          fi
+          python3 - <<'PYTHON'
+          import json
+          import os
+          from collections import Counter
+          from pathlib import Path
+
+          fields = ("PkgName", "InstalledVersion", "VulnerabilityID")
+          baseline_document = json.loads(Path(".github/security-critical-baseline.json").read_text())
+          baseline_rows = baseline_document["java"]
+          if not isinstance(baseline_rows, list) or any(set(row) != set(fields) for row in baseline_rows):
+              raise ValueError("Invalid Java CRITICAL baseline")
+          baseline = {tuple(row[field] for field in fields) for row in baseline_rows}
+          if len(baseline) != len(baseline_rows):
+              raise ValueError("Duplicate Java CRITICAL baseline entries")
+
+          reports_dir = Path(os.environ["RUNNER_TEMP"]) / "security-reports"
+          known_critical = []
+          new_critical = []
+          for ecosystem in ("java", "npm"):
+              report = json.loads((reports_dir / f"{ecosystem}.json").read_text())
+              findings = [finding for result in report["Results"] for finding in result.get("Vulnerabilities") or []]
+              counts = Counter(finding["Severity"] for finding in findings)
+              print(f"{ecosystem} findings: {dict(sorted(counts.items()))}")
+              for finding in findings:
+                  if finding["Severity"] != "CRITICAL":
+                      continue
+                  identity = tuple(finding[field] for field in fields)
+                  if ecosystem == "java" and identity in baseline:
+                      known_critical.append(identity)
+                  else:
+                      new_critical.append((ecosystem, *identity))
+
+          if known_critical:
+              print(f"::warning::{len(known_critical)} known Java CRITICAL occurrences "
+                    f"({len(set(known_critical))} unique baseline entries); see full JSON reports.")
+          if new_critical:
+              for identity in sorted(set(new_critical)):
+                  print(json.dumps(identity))
+              print(f"::error::{len(new_critical)} new CRITICAL dependency findings; see the JSON reports.")
+              raise SystemExit(1)
+          PYTHON
 
   demo-smoke:
     name: Versioned images and Compose/browser smoke

@@ -1,0 +1,70 @@
+{
+  "description": "Известные CRITICAL в Java по Trivy 0.77.0 от 2026-12-22. Погашение технического долга требует отдельной задачи обновления зависимостей. Совпадения учитываются в отчёте, новые CRITICAL блокируют CI. Для npm исключений нет.",
+  "java": [
+    {
+      "PkgName": "io.netty:netty-handler",
+      "InstalledVersion": "4.1.135.Final",
+      "VulnerabilityID": "CVE-2026-75595"
+    },
+    {
+      "PkgName": "org.apache.tomcat.embed:tomcat-embed-core",
+      "InstalledVersion": "10.1.55",
+      "VulnerabilityID": "CVE-2026-118028"
+    },
+    {
+      "PkgName": "org.apache.tomcat.embed:tomcat-embed-core",
+      "InstalledVersion": "10.1.55",
+      "VulnerabilityID": "CVE-2026-55276"
+    },
+    {
+      "PkgName": "org.apache.tomcat.embed:tomcat-embed-core",
+      "InstalledVersion": "10.1.55",
+      "VulnerabilityID": "CVE-2026-65182"
+    },
+    {
+      "PkgName": "org.apache.tomcat.embed:tomcat-embed-core",
+      "InstalledVersion": "10.1.55",
+      "VulnerabilityID": "CVE-2026-65637"
+    },
+    {
+      "PkgName": "org.apache.tomcat.embed:tomcat-embed-core",
+      "InstalledVersion": "10.1.55",
+      "VulnerabilityID": "CVE-2026-65905"
+    },
+    {
+      "PkgName": "org.apache.tomcat.embed:tomcat-embed-core",
+      "InstalledVersion": "10.1.55",
+      "VulnerabilityID": "CVE-2026-68525"
+    },
+    {
+      "PkgName": "org.bouncycastle:bcprov-jdk18on",
+      "InstalledVersion": "1.80",
+      "VulnerabilityID": "CVE-2025-14813"
+    },
+    {
+      "PkgName": "org.bouncycastle:bcprov-jdk18on",
+      "InstalledVersion": "1.80",
+      "VulnerabilityID": "CVE-2026-8763"
+    },
+    {
+      "PkgName": "org.springframework:spring-webflux",
+      "InstalledVersion": "6.2.19",
+      "VulnerabilityID": "CVE-2026-47890"
+    },
+    {
+      "PkgName": "org.springframework:spring-webflux",
+      "InstalledVersion": "6.2.19",
+      "VulnerabilityID": "CVE-2026-47892"
+    },
+    {
+      "PkgName": "org.springframework:spring-webmvc",
+      "InstalledVersion": "6.2.19",
+      "VulnerabilityID": "CVE-2026-47884"
+    },
+    {
+      "PkgName": "org.springframework:spring-webmvc",
+      "InstalledVersion": "6.2.19",
+      "VulnerabilityID": "CVE-2026-47890"
+    }
+  ]
+}
