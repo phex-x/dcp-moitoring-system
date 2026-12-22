@@ -64,6 +64,7 @@ trap 'exit 143' TERM
 prepare_output() {
     local destination=$1
     [[ -n "$destination" ]] || fail "Укажите каталог результата."
+    mkdir -p -- "$(dirname -- "$destination")" || fail "Не удалось создать родительский каталог $destination."
     mkdir -- "$destination" || fail "Не удалось создать новый каталог $destination."
     output_dir=$destination
 }
