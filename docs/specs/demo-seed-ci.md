@@ -25,7 +25,7 @@ GitHub Actions workflow в `.github/workflows/` на `pull_request` к `main`, `
 
 | Job/проверка | Контракт и артефакты |
 | --- | --- |
-| Backend | JDK 21, `mvn -B -ntp clean verify` (JUnit/Mockito/Testcontainers PostgreSQL/Kafka), отчёты Surefire/Failsafe публикуются даже при ошибке. JAR четырёх модулей публикуются после успешной сборки с именами/версией или commit SHA. |
+| Backend | JDK 21, базовый Checkstyle для действующих исходников без массового переформатирования, `mvn -B -ntp clean verify` (JUnit/Mockito/Testcontainers PostgreSQL/Kafka), отчёты Surefire/Failsafe публикуются даже при ошибке. JAR четырёх модулей публикуются после успешной сборки с именами/версией или commit SHA. |
 | Frontend | Node 22, `npm ci`, `npm test`, `npm run build`, TypeScript strict lint/typecheck через `tsc --noEmit` (отдельный ESLint в проекте не настроен), публикация `dist/`. Не заменять тесты заглушками. |
 | Dependency scan | Открытый сканер без API-ключа, проверка Java backend (включая транзитивные зависимости из упакованных JAR/shared backend image) и npm lockfile. Сохранять отчёт о выявленных уязвимостях, различать ошибки выполнения сканера и найденные уязвимости. Политика порога по severity явно отражается в workflow и инструкции, без молчаливого отключения проверки. |
 | Images | `docker compose -f docker-compose.demo.yml build` или эквивалентная сборка существующих Dockerfile на SHA, backend shared image содержит четыре JAR. Версионированные отдельные теги backend image для auth/monitoring/ecology/gateway, frontend и seed. Образы доступны как артефакты (например compressed `docker image save`) после успешной сборки, без внешнего registry/credentials. |
@@ -39,7 +39,7 @@ GitHub Actions workflow в `.github/workflows/` на `pull_request` к `main`, `
 | Задача | Owned paths | Зависимости и результат | SP |
 | --- | --- | --- | ---: |
 | Demo seed | `infrastructure/demo/seed.py` (при необходимости отдельные helper-файлы в `infrastructure/demo/`, кроме `tests/**`) | Данные по §23, повторяемость и работа через API. | 3 |
-| CI/CD | `.github/workflows/**` | Workflow по контракту; команды QA-verifier и backup smoke зафиксированы выше. | 3 |
+| CI/CD | `.github/workflows/**`, `.github/checkstyle.xml` | Workflow по контракту; команды QA-verifier и backup smoke зафиксированы выше. | 3 |
 | QA | `infrastructure/demo/tests/**`, `docs/reviews/demo-seed-ci.md` | Автоматическая проверка seed, живой стенд, повтор, review diff и результаты прогонов. | 3 |
 | Оркестратор | `docs/specs/demo-seed-ci.md`, `docs/runbooks/demo-stand.md`, `docs/implementation-status.md`, `README.md` | Интеграция, итоговые команды и статус, PR. | 1 |
 

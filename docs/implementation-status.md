@@ -25,7 +25,8 @@
 | Redis | Кэш dashboard, текущих метрик/индекса и последних измерений, TTL, fallback на PostgreSQL |
 | Автоматизация | Opt-in цикл инвентаризации, анализа, пересчёта и retention с журналом и межпроцессной блокировкой |
 | Наблюдаемость | Prometheus во всех приложениях, Grafana dashboard, X-Request-Id и корреляция логов |
-| Демонстрационный стенд | Docker Compose для приложений и инфраструктуры, автоматическое наполнение учебными данными; [инструкция запуска](runbooks/demo-stand.md) |
+| Демонстрационный стенд | Docker Compose для приложений и инфраструктуры, автоматическое наполнение: 3 ЦОД, 9 стоек, 36 серверов, почасовая история за 14 суток и сценарии Ecology; [инструкция запуска](runbooks/demo-stand.md) |
+| CI/CD | GitHub Actions: Maven, Checkstyle, React, dependency scan, Docker-образы, Compose, браузерный и backup smoke, артефакты |
 | Backup / Restore | Полные логические дампы трёх БД, физические полные и дифференциальные снимки PostgreSQL 17, SHA-256, восстановление и расписание cron |
 | React SPA | Авторизация, dashboard, инфраструктура, измерения, источники, каталог, анализ, качество, индекс, рекомендации, retention, аудит, администрирование и сведения об авторе; адаптивная навигация с RBAC |
 
@@ -43,6 +44,8 @@ React-клиент следует [контракту](specs/react-frontend.md).
 
 Резервное копирование и восстановление выполнены по [контракту](specs/backup-restore.md). [Инструкция](runbooks/backup-restore.md) и [результаты QA](reviews/backup-restore.md).
 
+Демонстрационные данные и CI/CD описаны в [контракте](specs/demo-seed-ci.md), [инструкции стенда](runbooks/demo-stand.md) и [отчёте QA](reviews/demo-seed-ci.md).
+
 ## Оставшаяся работа
 
 | Этап | Результат и зависимости |
@@ -51,7 +54,7 @@ React-клиент следует [контракту](specs/react-frontend.md).
 
 PR №16 завершил Kafka, демоинвентаризацию, retention и блокеры Monitoring/dashboard/метрик. Полный Java 21 / Docker `clean verify` на этом этапе — **806 тестов, 0 failures/errors/skipped**. [Отчёт ревью](reviews/ecology-inventory-retention.md) и [инструкция запуска](runbooks/ecology-inventory-retention.md).
 
-Оставшиеся обязательные backend-задачи из отчёта закрыты в согласованном объёме. Итоговый `clean verify` на Java 21 / Docker — **823 теста, 0 failures/errors/skipped**, четыре цели Prometheus UP. [Отчёт ревью](reviews/backend-completion.md). [Контракт](specs/backend-completion.md), [запуск и проверка](runbooks/backend-completion.md). CI выполняется отдельной задачей девопса. Внешние адаптеры содержимого за пределами управляемого демоисточника, нагрузочные и итоговые сквозные проверки относятся к следующим этапам.
+Оставшиеся обязательные backend-задачи из отчёта закрыты в согласованном объёме. Итоговый `clean verify` на Java 21 / Docker — **823 теста, 0 failures/errors/skipped**, четыре цели Prometheus UP. [Отчёт ревью](reviews/backend-completion.md). [Контракт](specs/backend-completion.md), [запуск и проверка](runbooks/backend-completion.md). Автоматизированные проверки и сборка описаны в [контракте CI/CD](specs/demo-seed-ci.md). Внешние адаптеры содержимого за пределами управляемого демоисточника, нагрузочные и итоговые сквозные проверки относятся к следующим этапам.
 
 ## Расхождения, которые нельзя решать молча
 
