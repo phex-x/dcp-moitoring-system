@@ -34,7 +34,7 @@ infrastructure/backup/logical.sh restore "$snapshot" monitoring_db monitoring_re
 docker compose exec -T postgres sh -c 'psql -X -U "$POSTGRES_USER" -d monitoring_restored -c "\dt"'
 ```
 
-Дамп восстанавливается в новую БД в одной транзакции. Имя должно быть свободно, рабочие и системные имена запрещены. Проверьте количество строк ключевых таблиц, историю миграций Liquibase и прикладные выборки. Для реального переключения остановите сервис, измените его JDBC URL на проверенную восстановленную БД, запустите сервис, проверьте health и API. Сохраняйте исходную БД до окончания проверки. При необходимости переключение обратно выполняется тем же способом.
+Дамп восстанавливается в новую БД в одной транзакции. Имя должно быть свободно, рабочие и системные имена запрещены. Проверьте количество строк ключевых таблиц, историю миграций Liquibase и прикладные выборки. Для реального переключения остановите сервис, измените его JDBC URL (`AUTH_DB_URL`, `MONITORING_DB_URL` или `ECOLOGY_DB_URL`) на проверенную восстановленную БД, запустите сервис, проверьте health и API. Сохраняйте исходную БД до окончания проверки. При необходимости переключение обратно выполняется тем же способом.
 
 ## Полная и дифференциальная физические копии
 
@@ -49,7 +49,7 @@ infrastructure/backup/physical.sh combine "$full" "$diff" "$combined"
 infrastructure/backup/physical.sh verify "$combined"
 ```
 
-В каждом каталоге `data.tar` и `SHA256SUMS`. Внутри архива находится `pgdata/` с манифестом PostgreSQL и необходимыми WAL. Суммы проверяются на уровне архива, файлов и WAL. `combine` создаёт полный снимок на момент дифференциальной копии. Храните базовый full, пока нужны его дифференциальные копии. При отсутствии нужных WAL summaries сделайте новый full. Эта стратегия обеспечивает восстановление на момент готовой копии.
+В каждом каталоге `data.tar` и `SHA256SUMS`. Внутри архива находится `pgdata/` с манифестом PostgreSQL и необходимыми WAL. Суммы проверяются на уровне архива, файлов и WAL. `combine` создаёт полный снимок на момент дифференциальной копии. Храните базовый full, пока нужны его дифференциальные копии. При отсутствии нужных WAL summaries сделайте новый full. Для выполнения `combine` требуется место под обе распакованные копии и объединённый снимок в хранилище Docker. Эта стратегия обеспечивает восстановление на момент готовой копии.
 
 ### Проверка восстановления кластера в отдельном контейнере
 
@@ -72,15 +72,19 @@ restore_container=$(docker run -d --network none \
   -v "$restore_volume:/var/lib/postgresql/data" \
   -e PGDATA=/var/lib/postgresql/data/pgdata postgres:17-alpine)
 restore_user=dcp
-for attempt in $(seq 1 60); do
-  if docker exec "$restore_container" pg_isready -U "$restore_user" -d postgres >/dev/null 2>&1; then
-    break
-  fi
-  sleep 1
-done
-for database in auth_db monitoring_db ecology_db; do
-  docker exec "$restore_container" psql -X -v ON_ERROR_STOP=1 -U "$restore_user" -d "$database" -c '\dt' || break
-done
+(
+  set -e
+  for attempt in $(seq 1 60); do
+    if docker exec "$restore_container" pg_isready -U "$restore_user" -d postgres >/dev/null 2>&1; then
+      break
+    fi
+    sleep 1
+  done
+  docker exec "$restore_container" pg_isready -U "$restore_user" -d postgres
+  for database in auth_db monitoring_db ecology_db; do
+    docker exec "$restore_container" psql -X -v ON_ERROR_STOP=1 -U "$restore_user" -d "$database" -c '\dt'
+  done
+)
 ```
 
 Сравните данные с исходным кластером. В Monitoring и Ecology должны присутствовать записи, созданные после full и перед differential. При ошибке запуска посмотрите `docker logs "$restore_container"`. После проверки при необходимости удалите только созданные для проверки контейнер и volume:
