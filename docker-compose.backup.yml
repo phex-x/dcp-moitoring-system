@@ -1,0 +1,3 @@
+services:
+  postgres:
+    command: ["postgres", "-c", "summarize_wal=on", "-c", "wal_summary_keep_time=2d"]
