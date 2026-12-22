@@ -240,7 +240,9 @@ jobs:
       - name: Start stack, verify Java health and successful initialization
         run: |
           docker compose up -d --no-build
-          timeout 600 docker compose wait seed
+          seed_container=$(docker compose ps -aq seed)
+          test -n "$seed_container"
+          test "$(timeout 600 docker wait "$seed_container")" = '0'
           for service in keys seed; do
             container=$(docker compose ps -aq "$service")
             test "$(docker inspect --format '{{.State.Status}} {{.State.ExitCode}}' "$container")" = 'exited 0'
