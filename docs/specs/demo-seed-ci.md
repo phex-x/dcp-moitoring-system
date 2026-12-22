@@ -39,6 +39,7 @@ GitHub Actions workflow в `.github/workflows/` на `pull_request` к `main`, `
 | Задача | Owned paths | Зависимости и результат | SP |
 | --- | --- | --- | ---: |
 | Demo seed | `infrastructure/demo/seed.py` (при необходимости отдельные helper-файлы в `infrastructure/demo/`, кроме `tests/**`) | Данные по §23, повторяемость и работа через API. | 3 |
+| Security baseline | `frontend/package.json`, `frontend/package-lock.json` | Точечное обновление Vite 7.3.8 по GHSA-p4f5-76q4-ffq7, чтобы устранить критическую находку нового сканера; npm ci/test/build и повторное сканирование. | 1 |
 | Monitoring pagination | `services/monitoring-service/src/main/java/com/bank/dcp/monitoring/measurement/service/MeasurementService.java`, соответствующий тест в `services/monitoring-service/src/test/java/com/bank/dcp/monitoring/measurement/` | Стабильный порядок list/series для одинаковых measuredAt и других sort fields, регрессия со множеством серверов. | 1 |
 | CI/CD | `.github/workflows/**`, `.github/checkstyle.xml` | Workflow по контракту; команды QA-verifier и backup smoke зафиксированы выше. | 3 |
 | QA | `infrastructure/demo/tests/**`, `docs/reviews/demo-seed-ci.md` | Автоматическая проверка seed, живой стенд, повтор, review diff и результаты прогонов. | 3 |
