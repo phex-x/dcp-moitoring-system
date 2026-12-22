@@ -43,7 +43,9 @@ public class UntrustedIdentityHeaderFilter implements GlobalFilter, Ordered {
     }
 
     private void removeIdentityHeaders(HttpHeaders headers) {
-        headers.keySet().removeIf(name -> name.toLowerCase(Locale.ROOT).startsWith("x-user-"));
+        headers.headerNames().stream()
+                .filter(name -> name.toLowerCase(Locale.ROOT).startsWith("x-user-"))
+                .toList().forEach(headers::remove);
     }
 
     private String resolveTcpPeerAddress(ServerWebExchange exchange) {

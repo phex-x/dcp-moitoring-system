@@ -1,6 +1,9 @@
 server:
   port: ${SERVER_PORT:8080}
 spring:
+  http:
+    codecs:
+      preferred-json-mapper: jackson2
   application:
     name: api-gateway
   cloud:
