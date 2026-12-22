@@ -34,10 +34,10 @@ if [[ $1 == daily ]]; then
     fi
 else
     # Имена полных копий сортируются по дате UTC. Недописанные каталоги
-    # не учитываются, так как physical.sh публикует только готовую копию.
+    # не учитываются, пока physical.sh не запишет SHA256SUMS.
     latest_full=''
     for candidate in "$backup_root"/full-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]; do
-        if [[ -d $candidate ]]; then
+        if [[ -f $candidate/data.tar && -f $candidate/SHA256SUMS ]]; then
             latest_full=$candidate
         fi
     done
