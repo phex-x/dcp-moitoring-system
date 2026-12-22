@@ -37,3 +37,7 @@ Health: `/actuator/health`. Контракты: [Auth/RBAC](docs/specs/auth-rbac
 [Завершение backend: внешние источники телеметрии, кэш, аудит, расписания и наблюдаемость](docs/runbooks/backend-completion.md).
 
 [Запуск React-клиента и демонстрационные сценарии](docs/runbooks/react-frontend.md). Для локальной работы достаточно Node.js и `npm ci` / `npm run dev` в `frontend/`.
+
+## Демонстрационный стенд
+
+Запуск системы с учебными данными: `docker compose -f docker-compose.demo.yml up -d --build`. Интерфейс: http://localhost:5173. [Инструкция и демонстрационные учётные записи](docs/runbooks/demo-stand.md).
