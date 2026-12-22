@@ -18,7 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
-import org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration;
+import org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -27,7 +27,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -40,7 +40,7 @@ import static org.assertj.core.api.Assertions.*;
                 "spring.sql.init.schema-locations=classpath:db/changelog/sql/migration/006-events.sql",
                 "dcp.events.enabled=true","dcp.events.publish-delay-ms=3600000","dcp.events.send-timeout-ms=1000"})
 class KafkaDeliveryIntegrationTest {
-    @Container static PostgreSQLContainer<?> db=new PostgreSQLContainer<>("postgres:17-alpine");
+    @Container static PostgreSQLContainer db=new PostgreSQLContainer("postgres:17-alpine");
     @Container static KafkaContainer broker=new KafkaContainer("apache/kafka:4.1.1")
             .withEnv("KAFKA_AUTO_CREATE_TOPICS_ENABLE","false");
     @SpringBootConfiguration

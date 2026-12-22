@@ -17,7 +17,7 @@ import liquibase.resource.ClassLoaderResourceAccessor;
 import org.hibernate.cfg.Configuration;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -25,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @Testcontainers
 class CatalogJpaMappingTest {
-    @Container static final PostgreSQLContainer<?> DATABASE = new PostgreSQLContainer<>("postgres:17-alpine");
+    @Container static final PostgreSQLContainer DATABASE = new PostgreSQLContainer("postgres:17-alpine");
 
     @Test
     void validatesProductionSchemaAndRoundTripsMetadataWithScalarRelationsAndTimestamps() throws Exception {

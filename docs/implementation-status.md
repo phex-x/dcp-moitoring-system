@@ -46,11 +46,12 @@ React-клиент следует [контракту](specs/react-frontend.md).
 
 Демонстрационные данные и CI/CD описаны в [контракте](specs/demo-seed-ci.md), [инструкции стенда](runbooks/demo-stand.md) и [отчёте QA](reviews/demo-seed-ci.md).
 
+Обновление зависимостей выполнено по [контракту](specs/security-dependencies.md). Spring Boot 4.0.11, Spring Framework 7.0.12 и Spring Cloud Gateway 5.0.6 устранили предыдущие критические находки. Baseline CI пуст. [Отчёт QA](reviews/security-dependencies.md).
+
 ## Оставшаяся работа
 
 | Этап | Результат и зависимости |
 | --- | --- |
-| Обновление уязвимых Java-зависимостей | Устранение существующих CRITICAL из baseline CI, включая совместимые patch-обновления и отдельную миграцию Spring Framework при необходимости |
 | Итоговая демонстрация | Проверка сквозного сценария на демонстрационном стенде, полноты учебных данных и резервного копирования/восстановления |
 
 PR №16 завершил Kafka, демоинвентаризацию, retention и блокеры Monitoring/dashboard/метрик. Полный Java 21 / Docker `clean verify` на этом этапе — **806 тестов, 0 failures/errors/skipped**. [Отчёт ревью](reviews/ecology-inventory-retention.md) и [инструкция запуска](runbooks/ecology-inventory-retention.md).
@@ -61,7 +62,7 @@ PR №16 завершил Kafka, демоинвентаризацию, retention
 
 - Конфликт PDF `/api/v1/sources` разрешён контрактом каталога: Monitoring сохраняет этот путь, Ecology использует `/api/v1/ecology/sources` и `/api/v1/ecology/data-objects`.
 - Реальные dashboard endpoints имеют вид `/dashboard/data-centers/{id}/summary`, `/power-energy-series`, `/server-status`, `/top-servers`; PDF перечисляет overview/power/energy/server-health. Текущие пути описаны в [API dashboard](api/monitoring-dashboard.md); менять их при завершении Auth не требуется.
-- В проекте Java 21 / Spring Boot 3.5.16 / PostgreSQL 17 / Kafka 4.1.1. В PDF предлагаются более новые версии; обновление стека следует оформлять отдельной задачей с проверкой совместимости.
+- В проекте Java 21 / Spring Boot 4.0.11 / PostgreSQL 17 / Kafka 4.1.1. В PDF предлагаются более новые версии; обновление стека следует оформлять отдельной задачей с проверкой совместимости.
 - Полный сквозной сценарий с backup/restore остаётся на итоговую демонстрацию. Инвентаризация и retention используют управляемый демоисточник.
 
 Анализ ограничен 5000 объектами; неизвестные входные величины дают null. Сортировка qualityScore доступна для результатов конкретного запуска `/quality/results`. Контракт — [ecology-analysis.md](specs/ecology-analysis.md), примеры — [инструкция запуска](runbooks/ecology-analysis.md).

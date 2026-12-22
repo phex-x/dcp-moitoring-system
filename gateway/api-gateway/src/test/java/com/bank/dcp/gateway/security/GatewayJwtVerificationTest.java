@@ -40,11 +40,12 @@ class GatewayJwtVerificationTest {
     }
 
     @Test
-    void verifiesRealRs256TokenAndMapsOnlyRoleClaims() throws Exception {
+    void verifiesRealRs256TokenAndMapsRoleClaimsWithBearerFactor() throws Exception {
         var jwt = decoder.decode(token(trusted, "dcp-auth", "dcp-api", Instant.now().plusSeconds(900))).block();
         assertThat(jwt.getSubject()).isEqualTo("00000000-0000-0000-0000-000000000001");
         var authentication = new GatewaySecurityConfiguration().jwtAuthenticationConverter().convert(jwt).block();
-        assertThat(authentication.getAuthorities()).extracting(Object::toString).containsExactly("ROLE_AUDITOR");
+        assertThat(authentication.getAuthorities()).extracting(org.springframework.security.core.GrantedAuthority::getAuthority)
+                .containsExactlyInAnyOrder("ROLE_AUDITOR", "FACTOR_BEARER");
     }
 
     @Test

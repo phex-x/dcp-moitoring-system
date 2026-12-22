@@ -17,18 +17,18 @@ import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /** Общая настоящая БД и RSA-пара на JVM; контейнер очищает Testcontainers/Ryuk. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
 public abstract class AbstractEcologyIntegrationTest {
-    public static final PostgreSQLContainer<?> DATABASE = new PostgreSQLContainer<>("postgres:17-alpine")
+    public static final PostgreSQLContainer DATABASE = new PostgreSQLContainer("postgres:17-alpine")
             .withDatabaseName("ecology_test");
     protected static final KeyPair KEY_PAIR = keyPair();
     private static final Path PUBLIC_KEY = publicKey();
