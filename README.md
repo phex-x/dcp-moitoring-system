@@ -1,6 +1,6 @@
 # DCP Energy Monitoring System
 
-Монорепозиторий системы мониторинга энергопотребления ЦОД. Java 21, Spring Boot 3.5.16, Maven, PostgreSQL, Redis и Kafka в Docker Compose.
+Монорепозиторий системы мониторинга энергопотребления ЦОД. Java 21, Spring Boot 4.0.11, Maven, PostgreSQL, Redis и Kafka в Docker Compose.
 
 ## Сервисы
 
